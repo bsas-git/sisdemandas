@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 5;
+  const VERSAO_BASE = 6;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -111,7 +111,21 @@
   // ---------------------------------------------------------------- base inicial e migração
   // Ids fixos: a migração dá o mesmo resultado em qualquer aba ou computador
   const idFixo = (grupo, i) => grupo + i.toString(16).padStart(20, '0');
-  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla], i) => ({ id: idFixo('aa01', i), nome, sigla, ativo: true }));
+  // Compara nomes sem acento, espaço nem apóstrofo; aceita as duas grafias de Major Isidoro
+  const chaveMunicipio = n => { const k = semAcento(n).replace(/[^a-z0-9]/g, ''); return k === 'majorizidoro' ? 'majorisidoro' : k; };
+  /** Sigla de 3 letras que ainda não esteja em uso; preferida, se livre. */
+  function siglaLivre(lista, nome, preferida) {
+    const usada = s => lista.some(m => m.sigla === s);
+    if (preferida && !usada(preferida)) return preferida;
+    const p = semAcento(nome).toUpperCase().replace(/[^A-Z ]/g, '').split(/\s+/).filter(w => w && !['DE', 'DO', 'DA', 'DOS', 'DAS'].includes(w)), j = p.join('') || 'MUN', cs = [];
+    if (p.length > 2) cs.push(p[0][0] + p[1][0] + p[2][0]);
+    if (p.length > 1) cs.push(p[0].slice(0, 2) + p[1][0], p[0][0] + p[1].slice(0, 2));
+    cs.push(j.slice(0, 3));
+    for (let a = 1; a < j.length; a++) for (let b = a + 1; b < j.length; b++) cs.push(j[0] + j[a] + j[b]);
+    for (let n = 1; n < 1000; n++) cs.push(j[0] + n);
+    return cs.find(s => s.length >= 2 && !usada(s));
+  }
+  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: true, regional: '' }));
   const pastasIniciais = () => [['Saúde', 'SAU'], ['Educação', 'EDU'], ['Administração', 'ADM'], ['Assistência Social', 'ASS'], ['Infraestrutura', 'INF']].map(([nome, sigla], i) => ({ id: idFixo('bb01', i), nome, sigla, ativo: true }));
 
   // Catálogo do que pode ser informado em cada demanda; o valor é digitado na própria demanda
@@ -121,13 +135,26 @@
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
-    migrarV4(db);
+    if (db.versaoBase === 4) migrarV4(db);
+    migrarV5(db);
     db.rev++;
     return true;
+  }
+  // 1.6 → 1.7: município ganha parceiro e regional; a lista inicial passa a ter os 102 municípios
+  function migrarV5(db) {
+    db.municipios.forEach(m => {
+      if (m.nome === 'MATARACA / MATRIZ DE CAMARAGIBE') m.nome = 'MATRIZ DE CAMARAGIBE'; // erro da lista inicial
+      m.parceiro = m.parceiro || ''; m.regional = m.regional || '';
+    });
+    municipiosIniciais().forEach((m, i) => {
+      if (db.municipios.some(x => chaveMunicipio(x.nome) === chaveMunicipio(m.nome))) return;
+      db.municipios.push({ ...m, id: idFixo('aa02', i), sigla: siglaLivre(db.municipios, m.nome, m.sigla) });
+    });
+    db.versaoBase = 6;
   }
   // 1.3 → 1.4: a referência vira só descrição e ativo; número e demais dados viram valores na demanda
   function migrarV4(db) {
@@ -762,7 +789,6 @@
     auditar(c, 'Feriado salvo', nome);
     return {};
   };
-  // Municípios e pastas têm a mesma forma: nome, sigla (usada na nomenclatura) e ativo
   function salvarNomeSigla(c, p, lista, rotulo) {
     exigir(c, 'cadastros');
     const reg = { nome: texto(p.nome, 'Nome', 80, true), sigla: texto(p.sigla, 'Sigla', 6, true).toUpperCase(), ativo: p.ativo === true || p.ativo === 'true' };
@@ -773,10 +799,55 @@
     if (p.id) {
       Object.assign(achar(c.db[lista], p.id, 'Cadastro'), reg);
     } else c.db[lista].push({ id: uid(), ...reg });
-    auditar(c, lista === 'pastas' ? 'Pasta salva' : 'Município salvo', reg.nome);
+    auditar(c, 'Pasta salva', reg.nome);
     return {};
   }
-  A.salvarMunicipio = async (c, p) => salvarNomeSigla(c, p, 'municipios', 'um município');
+  // Colunas da planilha MUN (Parceiro, Município, Ativo, Regional), mais a sigla usada em {MUN}
+  function dadosMunicipio(c, p, atual) {
+    const parceiro = texto(p.parceiro, 'Parceiro', 20);
+    if (!/^\d*$/.test(parceiro)) falha('O parceiro aceita só números.');
+    const reg = { parceiro, nome: texto(p.nome, 'Município', 80, true).toUpperCase(), ativo: p.ativo === true || p.ativo === 'true', regional: texto(p.regional, 'Regional', 40).toUpperCase() };
+    const outros = c.db.municipios.filter(m => m !== atual);
+    if (outros.some(m => chaveMunicipio(m.nome) === chaveMunicipio(reg.nome))) falha(`O município ${reg.nome} já está no cadastro.`);
+    const dono = parceiro && outros.find(m => m.parceiro === parceiro);
+    if (dono) falha(`O parceiro ${parceiro} já é usado por ${dono.nome}.`);
+    let sigla = texto(p.sigla, 'Sigla', 6).toUpperCase();
+    if (sigla && !/^[A-Z0-9]+$/.test(sigla)) falha('A sigla aceita só letras sem acento e números.');
+    if (sigla && outros.some(m => m.sigla === sigla)) falha(`A sigla ${sigla} já é usada por ${outros.find(m => m.sigla === sigla).nome}.`);
+    if (!sigla) sigla = siglaLivre(outros, reg.nome);
+    return { ...reg, sigla };
+  }
+  A.salvarMunicipio = async (c, p) => {
+    exigir(c, 'cadastros');
+    const atual = p.id ? achar(c.db.municipios, p.id, 'Município') : null, reg = dadosMunicipio(c, p, atual);
+    if (atual) Object.assign(atual, reg); else c.db.municipios.push({ id: uid(), ...reg });
+    auditar(c, 'Município salvo', reg.nome);
+    return {};
+  };
+  // Tudo ou nada: qualquer linha inválida interrompe sem gravar. Quem não está na planilha não muda
+  A.importarMunicipios = async (c, p) => {
+    exigir(c, 'cadastros');
+    const linhas = Array.isArray(p.linhas) ? p.linhas : [];
+    if (!linhas.length || linhas.length > 2000) falha('A planilha deve ter de 1 a 2.000 municípios.');
+    const copia = c.db.municipios.map(m => ({ ...m })), vistos = new Set();
+    let novos = 0, atualizados = 0;
+    const erro = (i, m) => falha(`Linha ${i + 2}: ${m}`);
+    linhas.forEach((l, i) => {
+      const nome = texto(l && l.municipio, 'Município', 80), k = chaveMunicipio(nome), parceiro = texto(l && l.parceiro, 'Parceiro', 20), regional = texto(l && l.regional, 'Regional', 40).toUpperCase(), at = semAcento(l && l.ativo);
+      if (!k) erro(i, 'falta o município.');
+      if (vistos.has(k)) erro(i, `${nome} aparece mais de uma vez.`);
+      vistos.add(k);
+      if (!/^\d*$/.test(parceiro)) erro(i, `o parceiro de ${nome} deve ter só números.`);
+      if (!['sim', 's', 'nao', 'n'].includes(at)) erro(i, `a coluna ATIVO de ${nome} deve ser SIM ou NÃO.`);
+      const dados = { parceiro, regional, ativo: at[0] === 's' }, m = copia.find(x => chaveMunicipio(x.nome) === k);
+      if (m) { Object.assign(m, dados); atualizados++; } else { copia.push({ id: uid(), nome: nome.toUpperCase(), sigla: siglaLivre(copia, nome), ...dados }); novos++; }
+    });
+    const cods = copia.filter(m => m.parceiro).map(m => m.parceiro), rep = cods.find((x, i) => cods.indexOf(x) !== i);
+    if (rep) falha(`O parceiro ${rep} ficaria repetido em ${copia.filter(m => m.parceiro === rep).map(m => m.nome).join(' e ')}.`);
+    c.db.municipios = copia;
+    auditar(c, 'Municípios importados', `${linhas.length} linhas`, `${novos} novos, ${atualizados} atualizados`);
+    return { novos, atualizados };
+  };
   A.salvarPasta = async (c, p) => salvarNomeSigla(c, p, 'pastas', 'uma pasta');
   A.salvarReferencia = async (c, p) => {
     exigir(c, 'cadastros');
@@ -879,7 +950,7 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4].includes(b.versaoBase) && b.permissoes && (b.versaoBase < 4 || Array.isArray(b.tiposReferencia)) && Array.isArray(b.ucs) && Array.isArray(b.demandas) && b.demandas.every(d => d && Array.isArray(d.ucIds)) && b.ucs.every(Boolean) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    if (b && [1, 2, 3, 4, 5].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase === 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase === 5 || Array.isArray(d.ucIds))) && (b.versaoBase === 5 || b.ucs.every(Boolean)) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
     const listas = ['municipios', 'pastas', 'referencias', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));
@@ -1063,5 +1134,5 @@
     [marina, tiago].forEach(u => db.notificacoes.push({ id: uid(), userId: u.id, tipo: 'CHEGOU', demandaId: chegou.id, texto: `Nova demanda recebida de ${setorNome(db, adm.setorId)}: ${rotulo(db, chegou)}`, em: chegou.criadaEm, lidaEm: '' }));
   }
 
-  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, migrar, ENCERRADA, TIPOS_ARQ, TAM_MAX, baseInicial, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
+  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TAM_MAX, baseInicial, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
 });

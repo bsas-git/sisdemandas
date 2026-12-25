@@ -241,6 +241,21 @@ test('município e pasta: obrigatórios, editáveis, sigla única e exclusão pr
   await rec(como(adm, 'criarDemanda', dem({ pastaId: cul.id })), /inativo/);
   await como(adm, 'editarDemanda', { ...dem({ pastaId: cul.id, descricao: 'N' }), id, versao: pega(id).versao });
 });
+test('municípios: colunas da planilha, sigla automática e importação tudo ou nada', async () => {
+  const { db, como, adm, eng } = await cena();
+  assert.equal(db.municipios.length, 102); const an = db.municipios.find(m => m.nome === 'ANADIA');
+  await como(adm, 'salvarMunicipio', { id: an.id, parceiro: '9999001', nome: 'Anadia', ativo: 'true', regional: 'leste', sigla: '' });
+  assert.deepEqual([an.parceiro, an.nome, an.regional, an.sigla], ['9999001', 'ANADIA', 'LESTE', 'ANA']);
+  await rec(como(adm, 'salvarMunicipio', { parceiro: '9999001', nome: 'X' }), /já é usado por ANADIA/); await rec(como(adm, 'salvarMunicipio', { parceiro: 'a1', nome: 'X' }), /só números/); await rec(como(adm, 'salvarMunicipio', { nome: 'tanque darca' }), /já está/);
+  const l = (parceiro, municipio, ativo, regional) => ({ parceiro, municipio, ativo, regional });
+  await rec(como(eng, 'importarMunicipios', { linhas: [l('1', 'PILAR', 'SIM', 'LESTE')] }), /PERMISSAO/);
+  await rec(como(adm, 'importarMunicipios', { linhas: [l('1', 'PILAR', 'SIM', 'LESTE'), l('2', 'PENEDO', 'TALVEZ', '')] }), /Linha 3.*SIM ou NÃO/);
+  await rec(como(adm, 'importarMunicipios', { linhas: [l('9999001', 'PILAR', 'SIM', 'LESTE')] }), /repetido/); await rec(como(adm, 'importarMunicipios', { linhas: [l('1', 'PILAR', 'SIM', ''), l('2', 'Pilar', 'SIM', '')] }), /mais de uma vez/);
+  assert.equal(db.municipios.find(m => m.nome === 'PILAR').parceiro, '');
+  const r = await como(adm, 'importarMunicipios', { linhas: [l('5', 'MAJOR IZIDORO', 'NÃO', 'OESTE'), l('6', 'SAO BRAS', 'S', 'OESTE'), l('7', 'CIDADE NOVA', 'SIM', 'LESTE')] });
+  assert.deepEqual(r, { novos: 1, atualizados: 2 }); const mi = db.municipios.find(m => m.nome === 'MAJOR ISIDORO'); assert.deepEqual([mi.ativo, mi.parceiro], [false, '5']);
+  assert.equal(new Set(db.municipios.map(m => m.sigla)).size, 103);
+});
 test('módulo de internas: bloqueia novas e preserva as existentes', async () => {
   const { db, como, adm, eng, dem, tipo, pega } = await cena();
   const { id } = await como(adm, 'criarDemanda', dem());
