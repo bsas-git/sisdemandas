@@ -346,5 +346,22 @@ test('migração da 1.9: tira internas de exemplo, aplica ativos e preserva o qu
   assert.deepEqual([a.demandas.map(d => d.id), a.vinculos.length, a.notificacoes.filter(n => n.demandaId === int).length, a.config.modulos.demandasInternas], [[ext], 0, 0, false]);
   assert.deepEqual([mac.ativo, a.municipios.filter(m => !m.ativo).length, a.motivos.length, a.demandas[0].motivoId], [true, 18, 3, '']); S.validarBase(a);
   const b = antiga(db); S.migrar(b); assert.equal(b.demandas.length, 2); assert.equal(b.config.modulos.demandasInternas, true); // interna real: módulo não muda
-  assert.equal(S.validarBase(antiga(db)).versaoBase, 8);
+  assert.equal(S.validarBase(antiga(db)).versaoBase, 9);
+});
+test('desempenho por usuário: dono da demanda, período, pontualidade e pendentes de hoje', async () => {
+  const { motivo, db, como, adm, eng, tis, dem, tipo } = await cena(), cal = P.calendario(db.feriados);
+  const ext = async (u, o, fim) => { const { id } = await como(u, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id, pedidoEm: '2026-11-01', vencimento: '2026-11-20', ...o })); if (fim) await como(u, 'encerrar', { id, motivoId: motivo, realizadaEm: fim }); return id; };
+  await ext(eng, {}, '2026-11-15'); await ext(eng, {}, '2026-11-30'); await ext(eng, { vencimento: '' }, '2026-12-05'); // no prazo, com atraso, sem prazo em outro mês
+  await ext(eng, {}); await ext(eng, { vencimento: '2026-12-30' }); const canc = await ext(tis, {}); await como(adm, 'cancelar', { id: canc, motivo: 'x' });
+  await como(adm, 'criarDemanda', dem()); // interna sem responsável não conta para quem enviou
+  const m = S.desempenho(db.demandas, '2026-12-23', cal, '2026-11-01', '2026-11-30'), e = m.get(eng.id);
+  assert.deepEqual([e.feitas.length, e.noPrazo, e.comAtraso, e.comPrazo, e.dias, e.pendentes.length, e.atrasadas], [2, 1, 1, 2, 43, 2, 1]);
+  assert.equal(m.has(tis.id), false); assert.equal(m.has(adm.id), false); assert.equal(m.get('').pendentes.length, 1);
+  assert.equal(S.desempenho(db.demandas, '2026-12-23', cal, '', '').get(eng.id).feitas.length, 3);
+});
+test('permissão de desempenho: administradores e gestores, inclusive em bases da 2.0', async () => {
+  const { db } = await cena(), quem = b => Object.keys(b.permissoes).filter(k => b.permissoes[k].desempenho);
+  assert.deepEqual(quem(db), ['administrador', 'gestor']);
+  const a = JSON.parse(JSON.stringify(db)); a.versaoBase = 8; Object.values(a.permissoes).forEach(p => delete p.desempenho);
+  assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 9);
 });
