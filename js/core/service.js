@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 8;
+  const VERSAO_BASE = 9;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -20,7 +20,8 @@
     demanda_prazo: 'Mudar um prazo já informado (com justificativa)',
     demanda_concluir: 'Encerrar e reabrir demandas',
     demanda_cancelar: 'Cancelar demandas',
-    relatorios: 'Relatório de atraso e exportação',
+    relatorios: 'Relatórios de atrasos e de serviços realizados',
+    desempenho: 'Relatório de desempenho por usuário',
     cadastros: 'Cadastros base (usuários, setores, municípios, tipos, motivos, referências, feriados)',
     config: 'Configurações, auditoria e backup'
   };
@@ -140,16 +141,22 @@
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4, 5, 6, 7].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5, 6, 7, 8].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
     if (db.versaoBase === 4) migrarV4(db);
     if (db.versaoBase === 5) migrarV5(db);
     if (db.versaoBase === 6) migrarV6(db);
-    migrarV7(db);
+    if (db.versaoBase === 7) migrarV7(db);
+    migrarV8(db);
     db.rev++;
     return true;
+  }
+  // 2.0 → 2.1: relatório de desempenho, liberado para administradores e gestores
+  function migrarV8(db) {
+    Object.keys(PERFIS).forEach(k => { if (db.permissoes[k]) db.permissoes[k].desempenho = PERM_PADRAO[k].desempenho; });
+    db.versaoBase = 9;
   }
   // 1.9 → 2.0: internas desabilitadas por padrão e fora dos exemplos; ativos da planilha; anexos configuráveis; motivos de encerramento
   function migrarV7(db) {
@@ -1002,7 +1009,7 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4, 5, 6, 7].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    if (b && [1, 2, 3, 4, 5, 6, 7, 8].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
     const listas = ['municipios', 'pastas', 'referencias', 'motivos', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));
@@ -1062,6 +1069,30 @@
     };
   }
   const publico = db => ({ configurar: !db.usuarios.length, marca: db.config.marca, internas: db.config.modulos.demandasInternas });
+
+  // ---------------------------------------------------------------- desempenho por usuário
+  // A demanda conta para o responsável. Sem responsável, a externa conta para quem cadastrou; a interna fica sem dono
+  const donoDe = d => d.responsavelId || (d.natureza === 'EXTERNA' ? d.criadorId : '');
+  const realizada = d => Boolean(d.realizadaEm) && d.status !== 'CANCELADA';
+  const pendente = d => !d.realizadaEm && !ENCERRADA.includes(d.status);
+  const noPeriodo = (dia, de, ate) => (!de || dia >= de) && (!ate || dia <= ate);
+  /** Map de id do usuário para os números dele. O período vale para realizados e cobranças; pendentes são os de hoje. */
+  function desempenho(demandas, hoje, cal, de, ate) {
+    const m = new Map(), linha = id => { if (!m.has(id)) m.set(id, { id, feitas: [], pendentes: [], comPrazo: 0, noPrazo: 0, comAtraso: 0, atrasadas: 0, dias: 0, cobrancas: 0 }); return m.get(id); };
+    demandas.forEach(d => {
+      const s = PRZ.situacao(d, hoje, cal);
+      if (realizada(d) && noPeriodo(d.realizadaEm, de, ate)) {
+        const l = linha(donoDe(d)), dias = PRZ.diffDias(d.pedidoEm, d.realizadaEm);
+        l.feitas.push({ d, s, dias }); l.dias += dias;
+        if (d.vencimento) { l.comPrazo++; if (s.atraso) l.comAtraso++; else l.noPrazo++; }
+      } else if (pendente(d)) {
+        const l = linha(donoDe(d));
+        l.pendentes.push({ d, s }); if (s.cod === 'ATRASADA') l.atrasadas++;
+      }
+      d.historico.forEach(h => { if (h.tipo === 'COBRANCA' && h.userId && noPeriodo(h.data, de, ate)) linha(h.userId).cobrancas++; });
+    });
+    return m;
+  }
 
   // ---------------------------------------------------------------- arquivos
   const ascii = (b, i, s) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0));
@@ -1186,5 +1217,5 @@
     nova({ tipo: 'Ligação nova', ha: 14, desc: 'Ligação provisória para obra na praça.', de: paula, para: 'DIP', resp: paula, ucs: [u2], st: 'CONCLUIDA', mot: 'Negado (Débito)', fim: 9, res: 'A concessionária apontou débito em aberto na unidade.' });
   }
 
-  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TETO_ANEXO_MB, limiteAnexo, baseInicial, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
+  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TETO_ANEXO_MB, limiteAnexo, baseInicial, desempenho, donoDe, realizada, noPeriodo, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
 });
