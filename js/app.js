@@ -11,6 +11,7 @@
   App.nomeSetor = id => (por('setores', id) || {}).nome || '—';
   App.nomeUsuario = id => (id ? (por('usuarios', id) || {}).nome || 'Usuário excluído' : 'Sistema');
   App.nomeTipo = id => (por('tipos', id) || {}).nome || '—';
+  App.nomeMotivo = d => (d.motivoId ? (por('motivos', d.motivoId) || {}).descricao || '' : '');
   App.nomeMunicipio = id => (por('municipios', id) || {}).nome || 'Sem município';
   App.regional = d => (por('municipios', d.municipioId) || {}).regional || 'Sem regional';
   // Filtro por regional: as que existem no cadastro, mais "Sem regional" se houver município sem ela
@@ -20,6 +21,8 @@
   App.nomePasta = id => (por('pastas', id) || {}).nome || 'Sem pasta';
   App.local = d => `${App.nomeMunicipio(d.municipioId)}, ${App.nomePasta(d.pastaId)}`;
   App.internas = () => App.R.config.modulos.demandasInternas;
+  // Com as internas desativadas, os tipos só internos saem dos filtros, a menos que alguma demanda os use
+  App.tiposVisiveis = () => App.R.tipos.filter(t => t.natureza !== 'INTERNA' || App.internas() || App.R.demandas.some(d => d.tipoId === t.id));
   // Identificação da demanda, que não tem assunto: tipo e começo da descrição
   App.titulo = d => App.nomeTipo(d.tipoId);
   App.trecho = (d, n) => { const t = d.descricao.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
@@ -181,9 +184,9 @@
   const TITULOS = {
     painel: ['Painel', 'Situação das demandas, atrasos e cobranças do dia'], nova: ['Nova Demanda', 'Município, pasta, tipo, datas e anexos'],
     recebimento: ['Recebimento no Setor', 'Demandas que chegaram e aguardam confirmação'], demandas: ['Demandas', 'Consulta e acompanhamento'],
-    demanda: ['Demanda', 'Acompanhamento, cobranças e associações'], relatorio: ['Relatório de Atraso', 'Filtros, impressão e exportação'],
-    cadastros: ['Cadastros Base', 'Usuários, setores, municípios, pastas, tipos, referências e feriados'],
-    config: ['Configurações', 'Identidade, nomenclatura, módulos, permissões e backup']
+    demanda: ['Demanda', 'Acompanhamento, cobranças e encerramento'], relatorio: ['Relatório de Atraso', 'Filtros, impressão e exportação'],
+    cadastros: ['Cadastros Base', 'Usuários, setores, municípios, pastas, tipos, motivos, referências e feriados'],
+    config: ['Configurações', 'Identidade, nomenclatura, módulos, anexos, permissões e backup']
   };
   const MENU = [['painel', 'fa-gauge-high'], ['nova', 'fa-file-circle-plus', 'demanda_criar'], ['recebimento', 'fa-inbox'], ['demandas', 'fa-list-check'], ['relatorio', 'fa-chart-bar', 'relatorios'], ['cadastros', 'fa-database', 'cadastros'], ['config', 'fa-gear', 'config']];
   function moldura() {
@@ -204,7 +207,7 @@
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
       <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => (!x[2] || App.pode(x[2])) && (x[0] !== 'recebimento' || App.internas())).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.9</span></div>`);
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v2.0</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];

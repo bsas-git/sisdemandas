@@ -1,4 +1,4 @@
-# SisDemandas 1.9
+# SisDemandas 2.0
 
 Acompanhamento de demandas junto à concessionária de energia, com o visual do SisDiárias.
 
@@ -26,8 +26,9 @@ O servidor normal não oferece essa opção. Ao remover os dados de demonstraç�
 
 ## Atualizar de versões anteriores
 
-Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 1.9 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
+Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 2.0 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
 
+- Vindo da 1.9 ou anterior: os 19 municípios marcados com NÃO na planilha ficam inativos, menos os que já têm parceiro preenchido. As demandas internas de exemplo são excluídas. O módulo de demandas internas é desativado, a menos que exista alguma interna real. Demandas já encerradas ficam sem motivo.
 - As UCs e demais referências vinculadas a demandas viram linhas de "Outras referências", com número e identificação no valor; a demanda contratada e a solicitada viram linhas próprias. Ficam só na base antiga: referências sem nenhuma demanda e os campos endereço, classe, subgrupo, modalidade, tensão, medidor, situação, data da solicitação, observação e histórico de alterações.
 - Vindo da 1.0 ou 1.1: o assunto passa para o início da descrição.
 - Vindo da 1.0 ou 1.1: o início da contagem vira a data do pedido, o vencimento vira o prazo informado e a conclusão vira a data da realização. A contagem em dias (úteis ou corridos) deixa de ser guardada na demanda.
@@ -36,12 +37,13 @@ Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos
 ## Regras que o sistema aplica
 
 - **Nomenclatura:** definida em Configurações → Nomenclatura, com os marcadores `{SEQ}`, `{ANO}`, `{AA}`, `{MES}`, `{MUN}`, `{PASTA}`, `{SETOR}` e `{NAT}`. Vale para as próximas demandas; o código não muda depois do cadastro. A sequência é única para todos os municípios e pastas.
-- **Municípios:** têm parceiro, município, ativo e regional. A regional já vem cadastrada, menos a de Jacuípe. Em Cadastros Base → Municípios, "Importar planilha" lê um .xlsx com as colunas PARCEIRO, MUNICIPIO, ATIVO (SIM ou NÃO) e REGIONAL, na aba MUN ou na primeira. Quem não está na planilha não muda. Uma linha inválida cancela a importação inteira.
+- **Municípios:** têm parceiro, município, ativo e regional. A regional e o ativo já vêm cadastrados; Jacuípe vem ativo e sem regional. O parceiro vem vazio. Em Cadastros Base → Municípios, "Importar planilha" lê um .xlsx com as colunas PARCEIRO, MUNICIPIO, ATIVO (SIM ou NÃO) e REGIONAL, na aba MUN ou na primeira. Quem não está na planilha não muda. Uma linha inválida cancela a importação inteira.
 - **Outras referências:** cada demanda aceita várias linhas, com a referência (dropdown) e o valor (texto livre). O cadastro da referência tem só descrição e ativo, em Cadastros Base → Referências. Inativa sai do dropdown, mas continua nas demandas que já a usam.
-- **Demandas internas:** módulo ligado ou desligado em Configurações → Módulos. Desligar impede novas internas, tira o Recebimento no Setor do menu e do painel e preserva as existentes, que ainda podem ser recebidas pela lista de demandas.
+- **Demandas internas:** módulo que vem desativado; ative em Configurações → Módulos. Com ele desativado, não há novas internas nem associações na tela, e o Recebimento no Setor sai do menu e do painel. As internas existentes continuam e ainda podem ser recebidas pela lista de demandas.
 - **Datas:** pedido (obrigatória), prazo informado (opcional) e realização. Sem prazo, a demanda não entra em atraso. Mudar um prazo já informado exige permissão e justificativa.
 - **Prazo padrão do tipo:** só sugere uma data no cadastro. Dias úteis pulam sábado, domingo e feriados ativos em Cadastros Base → Feriados. Vêm ativos os nacionais e os estaduais de Alagoas; Carnaval e Corpus Christi vêm desligados, e os municipais precisam ser incluídos.
-- **Encerrar e reabrir:** encerrar pede a data da realização e bloqueia a demanda. Reabrir pede o motivo e a senha de quem está usando o sistema, e limpa a data da realização.
+- **Encerrar e reabrir:** encerrar pede o motivo e a data da realização, e bloqueia a demanda. Os motivos (Atendido, Negado (Débito), Deficiência Técnica) são editáveis em Cadastros Base → Motivos de encerramento. Reabrir pede o motivo e a senha de quem está usando o sistema, e limpa o motivo do encerramento e a data da realização.
+- **Anexos:** tamanho máximo (de 1 a 100 MB, inicialmente 20) e tipos aceitos em Configurações → Anexos. O conteúdo do arquivo também é conferido. A mudança não afeta anexos já gravados.
 - **Prazos padrão dos tipos** são valores iniciais de exemplo, não prazos regulatórios. Confira com a ANEEL e com seus contratos.
 - **Externa** depende da concessionária, tem protocolo e fica no setor de quem cadastra. **Interna** tem setor de destino, responsável no cadastro, associação e encaminhamento.
 - **Recebimento:** a demanda interna chega ao setor como "Aguardando recebimento". Todos os usuários ativos do setor são avisados. Quem confirma fica registrado, e o remetente recebe o retorno. Encaminhar a outro setor reinicia o recebimento.
@@ -73,7 +75,7 @@ O relatório sai em A4 paisagem e a ficha da demanda em A4 retrato, só em preto
 ```
 server.js              Servidor HTTP/HTTPS, sessões, gravação e anexos (sem dependências)
 js/core/service.js     Regras e permissões (o mesmo arquivo roda no servidor e no modo local)
-js/core/municipios.js  Municípios iniciais e siglas
+js/core/municipios.js  Municípios iniciais, siglas, regionais e ativos
 js/core/prazos.js      Dias úteis, corridos, feriados e atraso
 js/core/security.js    Hash, bloqueio e escape (vindo do SisDiárias, reforçado)
 js/transporte.js       Acesso aos dados: servidor ou navegador

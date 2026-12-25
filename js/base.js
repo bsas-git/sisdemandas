@@ -151,13 +151,13 @@
   const confirmar = (titulo, texto, botao, fn, icone) => modal({ titulo, icone: icone || 'fa-triangle-exclamation', corpo: h`<p class="text-sm text-slate-700">${texto}</p>`, botao, classeBotao: C.perigo, enviar: fn, largura: 'max-w-md' });
 
   // ------------------------------------------------------------------ anexos em formulários
-  const ACEITA = Object.keys(SRV.TIPOS_ARQ).map(x => '.' + x).join(',');
+  const tiposTxt = ts => ts.filter(t => t !== 'jpeg').map(t => t.toUpperCase()).join(', ');
   const anexador = rot => h`<div><span class="${C.rot}">${rot || 'Anexos'}</span>
     <label class="block cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 p-4 text-center transition focus-within:ring-2 focus-within:ring-blue-500" data-solta>
-      <input type="file" multiple accept="${ACEITA}" data-m="anexar" class="sr-only" />
+      <input type="file" multiple accept="${App.R.config.anexos.tipos.map(x => '.' + x).join(',')}" data-m="anexar" class="sr-only" />
       <i class="fa-solid fa-cloud-arrow-up text-xl text-brand"></i>
       <span class="block text-xs font-bold text-slate-800 mt-1">Clique ou arraste arquivos para cá</span>
-      <span class="block text-[11px] text-slate-500">PDF, imagem, Word, Excel, e-mail, KMZ ou ZIP, até 20 MB cada</span>
+      <span class="block text-[11px] text-slate-500">Até ${App.R.config.anexos.maxMb} MB cada: ${tiposTxt(App.R.config.anexos.tipos)}</span>
     </label><div data-lista-anexos class="mt-2 flex flex-wrap gap-2"></div></div>`;
   async function receberArquivos(f, arqs) {
     f._anexos = f._anexos || [];
@@ -165,7 +165,7 @@
     for (const a of arqs) {
       f._enviando = (f._enviando || 0) + 1;
       listarAnexos(f);
-      try { if (a.size > SRV.TAM_MAX) throw new Error(`"${a.name}" passa do limite de 20 MB.`); f._anexos.push(await App.T.enviar(a)); } catch (e) { if (!App.tratarSessao(e)) erroForm(f, e.message); }
+      try { const { maxMb, tipos } = App.R.config.anexos; if (!tipos.includes(a.name.split('.').pop().toLowerCase())) throw new Error(`"${a.name}": formato não aceito. Use ${tiposTxt(tipos)}.`); if (a.size > SRV.limiteAnexo(App.R.config)) throw new Error(`"${a.name}" passa do limite de ${maxMb} MB.`); f._anexos.push(await App.T.enviar(a)); } catch (e) { if (!App.tratarSessao(e)) erroForm(f, e.message); }
       f._enviando--;
       listarAnexos(f);
     }

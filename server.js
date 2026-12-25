@@ -158,7 +158,7 @@ function criarServidor(opc) {
     const s = sessaoDe(req, true);
     if (!s || s.u.trocarSenha) throw new SRV.Erro('Sua sessão terminou. Entre de novo.', 'SESSAO', 401);
     if (rota === 'arquivo' && req.method === 'POST') {
-      const bytes = await corpo(req, SRV.TAM_MAX + 1);
+      const bytes = await corpo(req, SRV.limiteAnexo(db.config) + 1);
       const a = await emFila(async () => {
         const reg = SRV.registrarArquivo(db, db.usuarios.find(x => x.id === s.u.id), url.searchParams.get('nome'), bytes, new Date(agora()).toISOString());
         try { await fsp.writeFile(path.join(pastaAnexos, reg.id), bytes, { mode: 0o600, flag: 'wx' }); } catch (e) { carregar(); throw e; }

@@ -89,7 +89,7 @@
     },
     enviar: arq => comTrava(async () => {
       const db = await ler(), u = usuarioLocal(db, true);
-      if (arq.size > SRV.TAM_MAX) throw erroDe(`"${arq.name}" passa do limite de 20 MB.`, 'VALIDACAO');
+      if (arq.size > SRV.limiteAnexo(db.config)) throw erroDe(`"${arq.name}" passa do limite de ${db.config.anexos.maxMb} MB.`, 'VALIDACAO');
       const bytes = new Uint8Array(await arq.arrayBuffer());
       const a = SRV.registrarArquivo(db, u, arq.name, bytes, new Date().toISOString());
       await loja('arquivos', 'readwrite', s => s.put(new Blob([bytes], { type: a.tipo }), a.id));

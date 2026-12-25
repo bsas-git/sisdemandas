@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 7;
+  const VERSAO_BASE = 8;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -21,7 +21,7 @@
     demanda_concluir: 'Encerrar e reabrir demandas',
     demanda_cancelar: 'Cancelar demandas',
     relatorios: 'Relatório de atraso e exportação',
-    cadastros: 'Cadastros base (usuários, setores, referências, tipos, feriados)',
+    cadastros: 'Cadastros base (usuários, setores, municípios, tipos, motivos, referências, feriados)',
     config: 'Configurações, auditoria e backup'
   };
   const todas = v => Object.fromEntries(Object.keys(PERMISSOES).map(k => [k, v]));
@@ -125,25 +125,47 @@
     for (let n = 1; n < 1000; n++) cs.push(j[0] + n);
     return cs.find(s => s.length >= 2 && !usada(s));
   }
-  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla, regional], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: true, regional }));
+  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla, regional, ativo], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: ativo === 1, regional }));
   const pastasIniciais = () => [['Saúde', 'SAU'], ['Educação', 'EDU'], ['Administração', 'ADM'], ['Assistência Social', 'ASS'], ['Infraestrutura', 'INF']].map(([nome, sigla], i) => ({ id: idFixo('bb01', i), nome, sigla, ativo: true }));
 
   // Catálogo do que pode ser informado em cada demanda; o valor é digitado na própria demanda
   const referenciasIniciais = () => [['cc01', 0, 'Unidade consumidora'], ['cc02', 0, 'Demanda contratada (kW)'], ['cc02', 1, 'Demanda solicitada (kW)'], ['cc01', 1, 'Processo administrativo'], ['cc01', 2, 'Ofício'], ['cc01', 3, 'Contrato']].map(([g, i, descricao]) => ({ id: idFixo(g, i), descricao, ativo: true }));
+  const motivosIniciais = () => ['Atendido', 'Negado (Débito)', 'Deficiência Técnica'].map((descricao, i) => ({ id: idFixo('dd01', i), descricao, ativo: true }));
+  // Limite e formatos iniciais dos anexos; mudam em Configurações → Anexos
+  const TETO_ANEXO_MB = 100;
+  const anexosPadrao = () => ({ maxMb: 20, tipos: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'xlsx', 'odt', 'ods', 'kmz', 'zip', 'doc', 'xls', 'msg', 'eml', 'txt', 'csv'] });
+  const limiteAnexo = config => config.anexos.maxMb * 1024 * 1024;
   // Só para converter bases antigas
   const tiposReferenciaIniciais = () => [['Unidade consumidora', 'UC', true], ['Processo administrativo', 'PROC', false], ['Ofício', 'OFIC', false], ['Contrato', 'CONTR', false]].map(([nome, sigla, energia], i) => ({ id: idFixo('cc01', i), nome, sigla, energia, ativo: true }));
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4, 5, 6].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5, 6, 7].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
     if (db.versaoBase === 4) migrarV4(db);
     if (db.versaoBase === 5) migrarV5(db);
-    migrarV6(db);
+    if (db.versaoBase === 6) migrarV6(db);
+    migrarV7(db);
     db.rev++;
     return true;
+  }
+  // 1.9 → 2.0: internas desabilitadas por padrão e fora dos exemplos; ativos da planilha; anexos configuráveis; motivos de encerramento
+  function migrarV7(db) {
+    const internas = new Set(db.demandas.filter(d => d.demo && d.natureza === 'INTERNA').map(d => d.id));
+    db.demandas = db.demandas.filter(d => !internas.has(d.id));
+    db.vinculos = db.vinculos.filter(v => !internas.has(v.de) && !internas.has(v.para));
+    db.notificacoes = db.notificacoes.filter(n => !internas.has(n.demandaId));
+    // Quem já usa internas de verdade continua com o módulo como estava
+    if (!db.demandas.some(d => d.natureza === 'INTERNA')) db.config.modulos = { demandasInternas: false };
+    // Com parceiro preenchido, o município já veio da planilha ou foi editado: a situação dele não muda
+    const inativos = new Set(municipiosIniciais().filter(m => !m.ativo).map(m => chaveMunicipio(m.nome)));
+    db.municipios.filter(m => !m.parceiro && inativos.has(chaveMunicipio(m.nome))).forEach(m => { m.ativo = false; });
+    db.config.anexos = anexosPadrao();
+    db.motivos = motivosIniciais();
+    db.demandas.forEach(d => { d.motivoId = ''; });
+    db.versaoBase = 8;
   }
   // 1.8 → 1.9: preenche a regional dos municípios que ainda não a têm; as já informadas não mudam
   function migrarV6(db) {
@@ -229,10 +251,10 @@
       config: {
         marca: { sistema: 'SisDemandas', empresa: 'Minha empresa', cnpj: '', endereco: '', contato: '', cor: '#1d4ed8', logo: '' },
         concessionaria: 'Equatorial Alagoas', prorrogarCorridos: false, diasAviso: 5,
-        nomenclatura: { ...NOMENCLATURA_PADRAO }, modulos: { demandasInternas: true }
+        nomenclatura: { ...NOMENCLATURA_PADRAO }, modulos: { demandasInternas: false }, anexos: anexosPadrao()
       },
       permissoes: JSON.parse(JSON.stringify(PERM_PADRAO)),
-      municipios: municipiosIniciais(), pastas: pastasIniciais(), referencias: referenciasIniciais(),
+      municipios: municipiosIniciais(), pastas: pastasIniciais(), referencias: referenciasIniciais(), motivos: motivosIniciais(),
       setores: [
         { id: uid(), sigla: 'DIP', nome: 'Iluminação Pública', ativo: true },
         { id: uid(), sigla: 'SUP', nome: 'Superintendência', ativo: true },
@@ -436,8 +458,13 @@
     }
     c.db.usuarios.forEach(u => { u.trocarSenha = false; });
     c.db.config.teste = true;
-    const d = await A.criarDemanda(c, { natureza: 'INTERNA', tipoId: c.db.tipos.find(t => t.nome === 'Levantamento de documentos').id, municipioId: c.db.municipios[0].id, pastaId: c.db.pastas[0].id, descricao: 'Reunir as faturas dos últimos 12 meses.', setorId: setor.id, pedidoEm: c.hoje, vencimento: PRZ.somaDias(c.hoje, 7) });
-    c.db.demandas.find(x => x.id === d.id).demo = true;
+    // Exemplos do Administrativo: os operadores só veem as demandas do próprio setor
+    const leandro = c.db.usuarios.find(u => u.login === 'leandro'), exemplo = async (tipo, municipio, descricao, ha, prazo) => {
+      const d = await A.criarDemanda({ ...c, user: leandro }, { natureza: 'EXTERNA', tipoId: c.db.tipos.find(t => t.nome === tipo).id, municipioId: c.db.municipios.find(m => m.nome === municipio).id, pastaId: c.db.pastas[0].id, descricao, pedidoEm: PRZ.somaDias(c.hoje, -ha), vencimento: PRZ.somaDias(c.hoje, prazo) });
+      c.db.demandas.find(x => x.id === d.id).demo = true;
+    };
+    await exemplo('Ligação nova', 'ANADIA', 'Pedido de ligação da nova unidade de saúde.', 0, 7);
+    await exemplo('Contestação de fatura', 'BATALHA', 'Fatura com valor acima da média dos últimos 12 meses.', 20, -4);
     return r;
   };
   A.login = async (c, p) => {
@@ -492,7 +519,7 @@
       setorOrigemId: c.user.setorId, setorId: setor.id, setoresIds: [...new Set([c.user.setorId, setor.id])],
       criadorId: c.user.id, criadaEm: c.agora, status: mesmoSetor ? 'ANDAMENTO' : 'ABERTA',
       recebidaEm: mesmoSetor ? c.agora : '', recebidaPorId: mesmoSetor ? c.user.id : '',
-      encerradaEm: '', resultado: '', proximaCobranca: '', anexos, historico: [], versao: 0, avisoAtraso: ''
+      encerradaEm: '', motivoId: '', resultado: '', proximaCobranca: '', anexos, historico: [], versao: 0, avisoAtraso: ''
     };
     historico(c, d, 'SISTEMA', `Demanda cadastrada para o setor ${setor.nome}, ${d.vencimento ? `com prazo em ${br(d.vencimento)}` : 'sem prazo informado'}.`);
     c.db.demandas.push(d);
@@ -625,15 +652,18 @@
     if (d.status === 'ABERTA') falha('Confirme o recebimento antes de encerrar.');
     const quando = data(p.realizadaEm, 'Data da realização', true);
     validarRealizacao(c, quando, d.pedidoEm);
+    if (!p.motivoId) falha('Escolha o motivo do encerramento.');
+    const motivo = achar(c.db.motivos, p.motivoId, 'Motivo do encerramento');
+    if (!motivo.ativo) falha(`O motivo "${motivo.descricao}" está inativo.`);
     const res = texto(p.resultado, 'Resultado', 4000);
     const pend = c.db.vinculos.filter(v => v.tipo === 'DEPENDE' && v.de === d.id).map(v => c.db.demandas.find(x => x.id === v.para)).filter(x => x && !ENCERRADA.includes(x.status));
     if (pend.length && !p.forcar) falha(`Esta demanda depende de ${pend.map(x => x.codigo).join(', ')}, ainda em aberto.`, 'DEPENDENCIA', 409);
     const anexos = tomarAnexos(c, p.anexos);
-    d.status = 'CONCLUIDA'; d.realizadaEm = quando; d.encerradaEm = c.agora; d.resultado = res; d.proximaCobranca = '';
+    d.status = 'CONCLUIDA'; d.realizadaEm = quando; d.encerradaEm = c.agora; d.motivoId = motivo.id; d.resultado = res; d.proximaCobranca = '';
     const s = PRZ.situacao(d, c.hoje, c.cal);
-    historico(c, d, 'SISTEMA', `Demanda encerrada. Realizada em ${br(quando)}${s.atraso ? `, com ${s.atraso} dia(s) de atraso` : d.vencimento ? ', dentro do prazo' : ''}.${res ? ` Resultado: ${res}` : ''}${pend.length ? ` (encerrada com ${pend.map(x => x.codigo).join(', ')} em aberto)` : ''}`, { anexos });
+    historico(c, d, 'SISTEMA', `Demanda encerrada. Motivo: ${motivo.descricao}. Data da realização: ${br(quando)}${s.atraso ? `, com ${s.atraso} dia(s) de atraso` : d.vencimento ? ', dentro do prazo' : ''}.${res ? ` Resultado: ${res}` : ''}${pend.length ? ` (encerrada com ${pend.map(x => x.codigo).join(', ')} em aberto)` : ''}`, { anexos });
     notificar(c, [d.criadorId, d.responsavelId], 'CONCLUIDA', d, `Demanda encerrada: ${rotulo(c.db, d)}`);
-    auditar(c, 'Demanda encerrada', d.codigo);
+    auditar(c, 'Demanda encerrada', d.codigo, motivo.descricao);
     return {};
   };
   A.reabrir = async (c, p) => {
@@ -644,7 +674,7 @@
     const motivo = texto(p.motivo, 'Motivo', 1000, true);
     await conferirSenha(c, p.senha, 'A senha não confere. A demanda continua encerrada.');
     const antes = d.realizadaEm;
-    d.status = d.recebidaEm ? 'ANDAMENTO' : 'ABERTA'; d.realizadaEm = ''; d.encerradaEm = ''; d.resultado = ''; d.avisoAtraso = '';
+    d.status = d.recebidaEm ? 'ANDAMENTO' : 'ABERTA'; d.realizadaEm = ''; d.encerradaEm = ''; d.motivoId = ''; d.resultado = ''; d.avisoAtraso = '';
     historico(c, d, 'SISTEMA', `Demanda reaberta com confirmação de senha. Motivo: ${motivo}${antes ? ` (a data da realização, ${br(antes)}, foi limpa)` : ''}`);
     notificar(c, [d.criadorId, d.responsavelId], 'REABERTA', d, `Demanda reaberta: ${rotulo(c.db, d)}`);
     auditar(c, 'Demanda reaberta', d.codigo, motivo);
@@ -856,16 +886,21 @@
     return { novos, atualizados };
   };
   A.salvarPasta = async (c, p) => salvarNomeSigla(c, p, 'pastas', 'uma pasta');
-  A.salvarReferencia = async (c, p) => {
+  // Cadastros que têm só descrição e ativo
+  function salvarDescricao(c, p, lista, nome, repetido, acao) {
     exigir(c, 'cadastros');
     const reg = { descricao: texto(p.descricao, 'Descrição', 80, true), ativo: p.ativo === true || p.ativo === 'true' };
-    if (c.db.referencias.some(x => x.id !== p.id && semAcento(x.descricao) === semAcento(reg.descricao))) falha('Já existe uma referência com esta descrição.');
-    if (p.id) Object.assign(achar(c.db.referencias, p.id, 'Referência'), reg); else c.db.referencias.push({ id: uid(), ...reg });
-    auditar(c, 'Referência salva', reg.descricao);
+    if (c.db[lista].some(x => x.id !== p.id && semAcento(x.descricao) === semAcento(reg.descricao))) falha(repetido);
+    if (lista === 'motivos' && !reg.ativo && !c.db.motivos.some(x => x.id !== p.id && x.ativo)) falha('Deixe ao menos um motivo ativo para poder encerrar demandas.');
+    if (p.id) Object.assign(achar(c.db[lista], p.id, nome), reg); else c.db[lista].push({ id: uid(), ...reg });
+    auditar(c, acao, reg.descricao);
     return {};
-  };
+  }
+  A.salvarReferencia = async (c, p) => salvarDescricao(c, p, 'referencias', 'Referência', 'Já existe uma referência com esta descrição.', 'Referência salva');
+  A.salvarMotivo = async (c, p) => salvarDescricao(c, p, 'motivos', 'Motivo', 'Já existe um motivo com esta descrição.', 'Motivo de encerramento salvo');
   const EXCLUIVEIS = {
     referencias: ['Referência', (db, id) => db.demandas.some(d => d.referencias.some(x => x.refId === id))],
+    motivos: ['Motivo', (db, id) => db.demandas.some(d => d.motivoId === id)],
     municipios: ['Município', (db, id) => db.demandas.some(d => d.municipioId === id)],
     pastas: ['Pasta', (db, id) => db.demandas.some(d => d.pastaId === id)],
     setores: ['Setor', (db, id) => db.usuarios.some(u => u.setorId === id) || db.demandas.some(d => d.setoresIds.includes(id))],
@@ -878,6 +913,7 @@
     const [nome, emUso] = EXCLUIVEIS[p.lista];
     const r = achar(c.db[p.lista], p.id, nome);
     if (emUso(c.db, r.id)) falha(`${nome} em uso. Inative em vez de excluir.`);
+    if (p.lista === 'motivos' && !c.db.motivos.some(x => x.id !== r.id && x.ativo)) falha('Deixe ao menos um motivo ativo para poder encerrar demandas.');
     c.db[p.lista] = c.db[p.lista].filter(x => x.id !== r.id);
     auditar(c, `${nome} excluído`, r.nome || r.descricao);
     return {};
@@ -911,6 +947,15 @@
     exigir(c, 'config');
     c.db.config.modulos = { demandasInternas: p.demandasInternas === true };
     auditar(c, 'Módulos alterados', 'Demandas internas', p.demandasInternas === true ? 'ativado' : 'desativado');
+    return {};
+  };
+  A.salvarAnexosConfig = async (c, p) => {
+    exigir(c, 'config');
+    const maxMb = inteiro(p.maxMb, 'Tamanho máximo por arquivo (MB)', 1, TETO_ANEXO_MB), pedidos = Array.isArray(p.tipos) ? p.tipos : [];
+    const tipos = Object.keys(TIPOS_ARQ).filter(t => pedidos.includes(t === 'jpeg' ? 'jpg' : t)); // jpg e jpeg são o mesmo formato
+    if (!tipos.length) falha('Escolha ao menos um tipo de arquivo.');
+    c.db.config.anexos = { maxMb, tipos };
+    auditar(c, 'Anexos configurados', `até ${maxMb} MB`, tipos.join(', '));
     return {};
   };
   A.salvarPermissao = async (c, p) => {
@@ -957,8 +1002,8 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4, 5, 6].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
-    const listas = ['municipios', 'pastas', 'referencias', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
+    if (b && [1, 2, 3, 4, 5, 6, 7].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    const listas = ['municipios', 'pastas', 'referencias', 'motivos', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));
     const idOk = s => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
@@ -970,7 +1015,9 @@
     if (!adminsAtivos(n)) falha('O backup não tem administrador ativo.');
     const nm = n.config.nomenclatura;
     if (!nm || !REINICIOS[nm.reinicio] || !Number.isInteger(nm.digitos) || nm.digitos < 1 || nm.digitos > 8 || typeof nm.modelo !== 'string' || validarModelo(nm.modelo, nm.reinicio)) n.config.nomenclatura = { ...NOMENCLATURA_PADRAO };
-    n.config.modulos = { demandasInternas: !n.config.modulos || n.config.modulos.demandasInternas !== false };
+    n.config.modulos = { demandasInternas: Boolean(n.config.modulos) && n.config.modulos.demandasInternas === true };
+    const ax = n.config.anexos, tiposOk = ax && Array.isArray(ax.tipos) ? Object.keys(TIPOS_ARQ).filter(t => ax.tipos.includes(t)) : [];
+    n.config.anexos = tiposOk.length && Number.isInteger(ax.maxMb) && ax.maxMb >= 1 && ax.maxMb <= TETO_ANEXO_MB ? { maxMb: ax.maxMb, tipos: tiposOk } : anexosPadrao();
     n.config.marca.cor = /^#[0-9a-fA-F]{6}$/.test(n.config.marca.cor) ? n.config.marca.cor : '#1d4ed8';
     n.config.marca.logo = SEC.sanitizeImageDataUrl(n.config.marca.logo);
     return n;
@@ -1008,7 +1055,7 @@
     return {
       rev: db.rev, hoje, eu, config: db.config, permissoes: db.permissoes,
       proximos: Object.fromEntries(Object.keys(REINICIOS).map(k => [k, proximoSeq(db, k, hoje)])),
-      municipios: db.municipios, pastas: db.pastas, referencias: db.referencias, setores: db.setores, tipos: db.tipos, feriados: db.feriados, usuarios: db.usuarios.map(usuarioPublico), demandas,
+      municipios: db.municipios, pastas: db.pastas, referencias: db.referencias, motivos: db.motivos, setores: db.setores, tipos: db.tipos, feriados: db.feriados, usuarios: db.usuarios.map(usuarioPublico), demandas,
       vinculos: db.vinculos.filter(v => vis.has(v.de) || vis.has(v.para)).map(v => ({ ...v, codDe: cod(v.de), codPara: cod(v.para) })),
       notificacoes: db.notificacoes.filter(n => n.userId === u.id).slice(-100).reverse(),
       temDemonstracao: db.demandas.some(d => d.demo)
@@ -1017,7 +1064,6 @@
   const publico = db => ({ configurar: !db.usuarios.length, marca: db.config.marca, internas: db.config.modulos.demandasInternas });
 
   // ---------------------------------------------------------------- arquivos
-  const TAM_MAX = 20 * 1024 * 1024;
   const ascii = (b, i, s) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0));
   const ZIP = b => ascii(b, 0, 'PK'), OLE = b => b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0, TXT = b => !b.slice(0, 4096).includes(0);
   const TIPOS_ARQ = {
@@ -1027,16 +1073,20 @@
     docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', ZIP], xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ZIP],
     odt: ['application/vnd.oasis.opendocument.text', ZIP], ods: ['application/vnd.oasis.opendocument.spreadsheet', ZIP], kmz: ['application/vnd.google-earth.kmz', ZIP], zip: ['application/zip', ZIP],
     doc: ['application/msword', OLE], xls: ['application/vnd.ms-excel', OLE], msg: ['application/vnd.ms-outlook', OLE],
-    eml: ['message/rfc822', TXT], txt: ['text/plain', TXT], csv: ['text/csv', TXT]
+    eml: ['message/rfc822', TXT], txt: ['text/plain', TXT], csv: ['text/csv', TXT],
+    // Desligados de início
+    pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', ZIP], kml: ['application/vnd.google-earth.kml+xml', TXT],
+    dwg: ['application/acad', b => ascii(b, 0, 'AC10')], dxf: ['application/dxf', b => TXT(b) || ascii(b, 0, 'AutoCAD Binary DXF')], mp4: ['video/mp4', b => ascii(b, 4, 'ftyp')]
   };
   /** Valida e registra um arquivo enviado; o host grava os bytes em seguida. */
   function registrarArquivo(db, user, nome, bytes, agora) {
     if (!pode(db, user, 'demanda_criar') && !pode(db, user, 'demanda_acompanhar')) falha('Seu perfil não permite enviar anexos.', 'PERMISSAO', 403);
     const n = texto(String(nome || '').split(/[\\/]/).pop().replace(/[<>:"|?*\u0000-\u001f]/g, '_'), 'Nome do arquivo', 180, true);
     const ext = n.includes('.') ? n.split('.').pop().toLowerCase() : '';
-    if (!Object.prototype.hasOwnProperty.call(TIPOS_ARQ, ext)) falha(`"${n}": formato não aceito. Use ${Object.keys(TIPOS_ARQ).join(', ')}.`);
+    const { maxMb, tipos } = db.config.anexos;
+    if (!tipos.includes(ext)) falha(`"${n}": formato não aceito. Use ${tipos.join(', ')}.`);
     if (!bytes.length) falha(`"${n}" está vazio.`);
-    if (bytes.length > TAM_MAX) falha(`"${n}" passa do limite de 20 MB.`);
+    if (bytes.length > limiteAnexo(db.config)) falha(`"${n}" passa do limite de ${maxMb} MB.`);
     if (!TIPOS_ARQ[ext][1](bytes)) falha(`O conteúdo de "${n}" não corresponde à extensão .${ext}.`);
     if (db.anexosPendentes.filter(a => a.userId === user.id).length >= 40) falha('Há muitos anexos pendentes. Salve o registro antes de enviar mais.');
     const a = { id: uid(), nome: n, tamanho: bytes.length, tipo: TIPOS_ARQ[ext][0], userId: user.id, em: agora };
@@ -1106,7 +1156,7 @@
     const uc = (municipio, pasta, numero, nome, contratada, solicitada) => ({
       municipio, pasta, refs: [['Unidade consumidora', `${numero} - ${nome} (exemplo)`], ['Demanda contratada (kW)', contratada], ['Demanda solicitada (kW)', solicitada]].filter(x => x[1]).map(([r, valor]) => ({ refId: R(r), valor }))
     });
-    const u1 = uc('MACEIÓ', 'Administração', '900001-1', 'Centro Administrativo', '150', '220'), u2 = uc('ARAPIRACA', 'Infraestrutura', '900002-9', 'Praça Central');
+    const u1 = uc('PALMEIRA DOS ÍNDIOS', 'Administração', '900001-1', 'Centro Administrativo', '150', '220'), u2 = uc('DELMIRO GOUVEIA', 'Infraestrutura', '900002-9', 'Praça Central');
     const u3 = uc('PENEDO', 'Infraestrutura', '900003-7', 'Estação de bombeamento', '75', '110'), u4 = uc('PILAR', 'Educação', '900004-5', 'Nova escola municipal', '', '45');
     const proc = { refs: [{ refId: R('Processo administrativo'), valor: 'E:00001.0000000/2026 (exemplo)' }] };
     const cal = c.cal;
@@ -1117,7 +1167,7 @@
         id: uid(), codigo: novoCodigo(db, { natureza: t.natureza }, S(o.para), c.hoje), descricao: o.desc, natureza: t.natureza, tipoId: t.id, municipioId: db.municipios.find(m => m.nome === o.ucs[0].municipio).id, pastaId: db.pastas.find(x => x.nome === o.ucs[0].pasta).id, protocolo: o.prot || '',
         referencias: o.ucs.flatMap(x => x.refs.map(r => ({ ...r }))), responsavelId: o.resp ? o.resp.id : '', pedidoEm: ini, vencimento: o.semPrazo ? '' : PRZ.vencimento(ini, q, un, cal, {}),
         setorOrigemId: o.de.setorId, setorId: S(o.para), setoresIds: [...new Set([o.de.setorId, S(o.para)])], criadorId: o.de.id, criadaEm: em, status: o.st || 'ANDAMENTO',
-        recebidaEm: o.st === 'ABERTA' ? '' : em, recebidaPorId: o.st === 'ABERTA' ? '' : (o.resp || o.de).id, realizadaEm: o.fim !== undefined ? PRZ.somaDias(c.hoje, -o.fim) : '', encerradaEm: o.fim !== undefined ? PRZ.somaDias(c.hoje, -o.fim) + 'T15:00:00.000Z' : '', resultado: o.res || '',
+        recebidaEm: o.st === 'ABERTA' ? '' : em, recebidaPorId: o.st === 'ABERTA' ? '' : (o.resp || o.de).id, realizadaEm: o.fim !== undefined ? PRZ.somaDias(c.hoje, -o.fim) : '', encerradaEm: o.fim !== undefined ? PRZ.somaDias(c.hoje, -o.fim) + 'T15:00:00.000Z' : '', motivoId: o.mot ? db.motivos.find(m => m.descricao === o.mot).id : '', resultado: o.res || '',
         proximaCobranca: o.prox !== undefined ? PRZ.somaDias(c.hoje, o.prox) : '', anexos: [], historico: [], versao: 1, avisoAtraso: '', demo: true
       };
       d.historico.push({ id: uid(), tipo: 'SISTEMA', texto: `Demanda cadastrada para o setor ${setorNome(db, d.setorId)}, ${d.vencimento ? `com prazo em ${br(d.vencimento)}` : 'sem prazo informado'}.`, em, userId: o.de.id, anexos: [] });
@@ -1129,17 +1179,12 @@
     };
     nova({ tipo: 'Alteração de demanda contratada', ha: 48, desc: 'Solicitar à concessionária o aumento de 150 kW para 220 kW, por causa da climatização do bloco B.', de: adm, para: 'DIP', resp: paula, prot: 'EX-100233', ucs: [u1], st: 'AGUARDANDO', prox: 0, hist: [['COBRANCA', 20, 'Pedido de posição sobre o orçamento de conexão.', 'EMAIL', 'EX-100871'], ['RESPOSTA', 17, 'Concessionária informou que o estudo está em análise.', 'EMAIL'], ['COBRANCA', 6, 'Segunda cobrança: prazo vencido.', 'TELEFONE', 'EX-101420']] });
     nova({ tipo: 'Contestação de fatura', ha: 30, desc: 'Fatura com duas leituras no mesmo período.', de: paula, para: 'DIP', resp: paula, prot: 'EX-100540', ucs: [u2], st: 'AGUARDANDO', prox: 3, hist: [['COBRANCA', 9, 'Reenvio da memória de cálculo e pedido de retificação.', 'PORTAL', 'EX-101200']] });
-    const d3 = nova({ tipo: 'Vistoria em campo', ha: 16, desc: 'Conferir se o padrão está pronto para o pedido de ligação.', de: adm, para: 'ENG', resp: tiago, ucs: [u4], hist: [['OBSERVACAO', 8, 'Falta instalar a caixa de medição.']] });
-    const d4 = nova({ tipo: 'Ligação nova', ha: 6, desc: 'Pedido de ligação com carga de 45 kW.', de: adm, para: 'DIP', resp: paula, ucs: [u4, proc] });
-    const d5 = nova({ tipo: 'Parecer técnico', ha: 1, desc: 'Avaliar a necessidade de banco de capacitores.', de: adm, para: 'ENG', ucs: [u3], st: 'ABERTA' });
-    const d6 = nova({ tipo: 'Aumento de carga', ha: 12, desc: 'Entrada de nova bomba: de 75 kW para 110 kW.', de: marina, para: 'ENG', resp: marina, ucs: [u3], semPrazo: true, prot: 'EX-101002', st: 'AGUARDANDO', prox: 8 });
-    nova({ tipo: 'Aferição ou troca de medidor', ha: 60, desc: 'Consumo acima da média histórica.', de: paula, para: 'DIP', resp: paula, ucs: [u2], prot: 'EX-099870', st: 'CONCLUIDA', fim: 21, res: 'Medidor substituído pela concessionária.', hist: [['COBRANCA', 28, 'Cobrança do agendamento da aferição.', 'TELEFONE', 'EX-100600']] });
-    nova({ tipo: 'Levantamento de documentos', ha: 14, desc: 'Separar as 12 últimas faturas.', de: paula, para: 'DIP', resp: paula, ucs: [u2], st: 'CONCLUIDA', fim: 9, res: 'Documentos reunidos e enviados.' });
-    const v = (tipo, a, b) => db.vinculos.push({ id: uid(), tipo, de: a.id, para: b.id, em: c.agora, userId: adm.id });
-    v('DEPENDE', d4, d3); v('RELACIONADA', d5, d6);
-    const chegou = db.demandas.find(d => d.status === 'ABERTA');
-    [marina, tiago].forEach(u => db.notificacoes.push({ id: uid(), userId: u.id, tipo: 'CHEGOU', demandaId: chegou.id, texto: `Nova demanda recebida de ${setorNome(db, adm.setorId)}: ${rotulo(db, chegou)}`, em: chegou.criadaEm, lidaEm: '' }));
+    nova({ tipo: 'Falta ou oscilação de energia', ha: 16, desc: 'Quedas de tensão que desligam as bombas no fim da tarde.', de: marina, para: 'ENG', resp: tiago, ucs: [u3], hist: [['OBSERVACAO', 8, 'Medição de tensão feita no local e anexada ao processo.']] });
+    nova({ tipo: 'Ligação nova', ha: 6, desc: 'Pedido de ligação com carga de 45 kW.', de: adm, para: 'DIP', resp: paula, ucs: [u4, proc] });
+    nova({ tipo: 'Aumento de carga', ha: 12, desc: 'Entrada de nova bomba: de 75 kW para 110 kW.', de: marina, para: 'ENG', resp: marina, ucs: [u3], semPrazo: true, prot: 'EX-101002', st: 'AGUARDANDO', prox: 8 });
+    nova({ tipo: 'Aferição ou troca de medidor', ha: 60, desc: 'Consumo acima da média histórica.', de: paula, para: 'DIP', resp: paula, ucs: [u2], prot: 'EX-099870', st: 'CONCLUIDA', mot: 'Atendido', fim: 21, res: 'Medidor substituído pela concessionária.', hist: [['COBRANCA', 28, 'Cobrança do agendamento da aferição.', 'TELEFONE', 'EX-100600']] });
+    nova({ tipo: 'Ligação nova', ha: 14, desc: 'Ligação provisória para obra na praça.', de: paula, para: 'DIP', resp: paula, ucs: [u2], st: 'CONCLUIDA', mot: 'Negado (Débito)', fim: 9, res: 'A concessionária apontou débito em aberto na unidade.' });
   }
 
-  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TAM_MAX, baseInicial, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
+  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TETO_ANEXO_MB, limiteAnexo, baseInicial, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
 });
