@@ -256,6 +256,12 @@ test('municípios: colunas da planilha, sigla automática e importação tudo ou
   assert.deepEqual(r, { novos: 1, atualizados: 2 }); const mi = db.municipios.find(m => m.nome === 'MAJOR ISIDORO'); assert.deepEqual([mi.ativo, mi.parceiro], [false, '5']);
   assert.equal(new Set(db.municipios.map(m => m.sigla)).size, 103);
 });
+test('regionais já cadastradas; a migração só preenche as vazias', async () => {
+  const db = S.baseInicial(); assert.deepEqual(db.municipios.filter(m => !['LESTE', 'OESTE'].includes(m.regional)).map(m => m.nome), ['JACUÍPE']);
+  const m = n => db.municipios.find(x => x.nome === n), certo = m('PILAR').regional;
+  db.versaoBase = 6; m('PILAR').regional = ''; m('ANADIA').regional = 'AGRESTE';
+  assert.equal(S.migrar(db), true); assert.deepEqual([m('PILAR').regional, m('ANADIA').regional], [certo, 'AGRESTE']);
+});
 test('módulo de internas: bloqueia novas e preserva as existentes', async () => {
   const { db, como, adm, eng, dem, tipo, pega } = await cena();
   const { id } = await como(adm, 'criarDemanda', dem());

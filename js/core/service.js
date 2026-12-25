@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 6;
+  const VERSAO_BASE = 7;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -125,7 +125,7 @@
     for (let n = 1; n < 1000; n++) cs.push(j[0] + n);
     return cs.find(s => s.length >= 2 && !usada(s));
   }
-  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: true, regional: '' }));
+  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla, regional], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: true, regional }));
   const pastasIniciais = () => [['Saúde', 'SAU'], ['Educação', 'EDU'], ['Administração', 'ADM'], ['Assistência Social', 'ASS'], ['Infraestrutura', 'INF']].map(([nome, sigla], i) => ({ id: idFixo('bb01', i), nome, sigla, ativo: true }));
 
   // Catálogo do que pode ser informado em cada demanda; o valor é digitado na própria demanda
@@ -135,14 +135,21 @@
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4, 5].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5, 6].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
     if (db.versaoBase === 4) migrarV4(db);
-    migrarV5(db);
+    if (db.versaoBase === 5) migrarV5(db);
+    migrarV6(db);
     db.rev++;
     return true;
+  }
+  // 1.8 → 1.9: preenche a regional dos municípios que ainda não a têm; as já informadas não mudam
+  function migrarV6(db) {
+    const iniciais = municipiosIniciais();
+    db.municipios.filter(m => !m.regional).forEach(m => { m.regional = (iniciais.find(x => chaveMunicipio(x.nome) === chaveMunicipio(m.nome)) || {}).regional || ''; });
+    db.versaoBase = 7;
   }
   // 1.6 → 1.7: município ganha parceiro e regional; a lista inicial passa a ter os 102 municípios
   function migrarV5(db) {
@@ -950,7 +957,7 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4, 5].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase === 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase === 5 || Array.isArray(d.ucIds))) && (b.versaoBase === 5 || b.ucs.every(Boolean)) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    if (b && [1, 2, 3, 4, 5, 6].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
     const listas = ['municipios', 'pastas', 'referencias', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));

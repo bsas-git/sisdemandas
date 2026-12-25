@@ -1,6 +1,6 @@
 {
   "name": "sisdemandas",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "SisDemandas — acompanhamento de demandas junto à concessionária de energia",
   "scripts": {
