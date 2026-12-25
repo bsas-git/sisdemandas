@@ -27,6 +27,7 @@ test('servidor: configuração, sessão, arquivos e isolamento', async t => {
   assert.equal((await (await a('/api/publico')).json()).configurar, true);
   assert.equal((await a.acao('configurar', { nome: 'A', login: 'admin', senha: SENHA, empresa: 'E' })).s, 200);
   assert.match(a.setCookie, /HttpOnly; SameSite=Strict/);
+  assert.equal((await a.acao('salvarModulos', { demandasInternas: true })).s, 200);
   assert.equal((await anon.acao('configurar', { nome: 'B', login: 'bbb', senha: SENHA, empresa: 'E' })).s, 403);
   assert.equal((await anon('/api/retrato')).status, 401);
 
@@ -73,12 +74,12 @@ test('servidor: backup completo, restauração e base corrompida', async t => {
   const { dados, cliente } = await subir(t), a = cliente();
   await a.acao('configurar', { nome: 'A', login: 'admin', senha: SENHA, empresa: 'E', demonstracao: true });
   const pac = await (await a('/api/backup')).json();
-  assert.equal(pac.base.demandas.length, 8);
+  assert.equal(pac.base.demandas.length, 7);
   await a.acao('removerDemonstracao', {});
   assert.equal((await a('/api/backup', { method: 'POST', body: JSON.stringify(pac) })).status, 200);
   assert.equal((await a('/api/retrato')).status, 401);
   assert.equal((await a.acao('login', { login: 'admin', senha: SENHA })).s, 200);
-  assert.equal((await (await a('/api/retrato')).json()).demandas.length, 8);
+  assert.equal((await (await a('/api/retrato')).json()).demandas.length, 7);
   assert.ok(fs.readdirSync(path.join(dados, 'backups')).some(f => f.startsWith('antes-da-restauracao')));
   const ruim = fs.mkdtempSync(path.join(os.tmpdir(), 'sisdem-')); fs.writeFileSync(path.join(ruim, 'base.json'), '{');
   assert.throws(() => criarServidor({ dados: ruim }), SyntaxError);

@@ -71,7 +71,7 @@
         ${cp('Município', 'municipio', { opcoes: [op('', 'Todos', F.municipio), ...App.municipiosDe(F.regional).map(t => op(t.id, t.nome, F.municipio))], id: 'r-mun' })}
         ${cp('Pasta', 'pasta', { opcoes: [op('', 'Todas', F.pasta), ...ordem(R.pastas).map(t => op(t.id, t.nome, F.pasta))], id: 'r-pasta' })}
         ${App.internas() ? cp('Natureza', 'natureza', { opcoes: [op('', 'Todas', F.natureza), ...ops(NAT, F.natureza)], id: 'r-nat' }) : ''}
-        ${cp('Tipo', 'tipo', { opcoes: [op('', 'Todos', F.tipo), ...R.tipos.map(t => op(t.id, t.nome, F.tipo))], id: 'r-tipo' })}
+        ${cp('Tipo', 'tipo', { opcoes: [op('', 'Todos', F.tipo), ...App.tiposVisiveis().map(t => op(t.id, t.nome, F.tipo))], id: 'r-tipo' })}
         ${cp('Setor', 'setor', { opcoes: [op('', 'Todos', F.setor), ...R.setores.map(t => op(t.id, t.nome, F.setor))], id: 'r-setor' })}
         ${cp('Responsável', 'resp', { opcoes: [op('', 'Todos', F.resp), op('-', 'Sem responsável', F.resp), ...us.map(t => op(t.id, t.nome, F.resp))], id: 'r-resp' })}
         ${cp('Outras referências', 'uc', { valor: F.uc, dica: 'Descrição ou valor', id: 'r-uc' })}
@@ -97,15 +97,15 @@
         <td class="p-3 min-w-[240px]"><strong>${tipoTxt(d)}</strong><div class="text-slate-700">${App.trecho(d, 120)}</div><div class="text-slate-500">${App.local(d)}${ucsTxt(d) ? ' · ' + ucsTxt(d) : ''}</div>${F.cobranca && ult ? h`<div class="text-slate-600 mt-1">Última cobrança: ${ult.texto}</div>` : ''}</td>
         <td class="p-3">${App.nomeSetor(d.setorId)}<div class="text-slate-500">${d.responsavelId ? App.nomeUsuario(d.responsavelId) : 'Sem responsável'}</div></td><td class="p-3">${br(d.pedidoEm)}</td><td class="p-3">${br(d.vencimento)}</td><td class="p-3">${br(d.realizadaEm)}</td>
         <td class="p-3 font-extrabold whitespace-nowrap ${comAtraso() ? 'text-rose-700' : ''}">${vencer() ? atrasoTxt(s) : !comAtraso() ? '—' : h`${plural(s.atraso, 'dia', 'dias')}<div class="font-normal text-slate-500">${plural(s.atrasoUteis, 'útil', 'úteis')}</div>`}</td>
-        <td class="p-3 whitespace-nowrap">${cobs.length}${ult ? h`<div class="text-slate-500">${br(ult.data)}</div>` : ''}</td><td class="p-3 font-semibold">${SRV.STATUS[d.status]}</td></tr>`)}</tbody>`)}</table></div>` : App.vazio('Nenhuma demanda atende a estes filtros.')}`);
+        <td class="p-3 whitespace-nowrap">${cobs.length}${ult ? h`<div class="text-slate-500">${br(ult.data)}</div>` : ''}</td><td class="p-3 font-semibold">${SRV.STATUS[d.status]}${d.motivoId ? h`<div class="font-normal text-slate-500">${App.nomeMotivo(d)}</div>` : ''}</td></tr>`)}</tbody>`)}</table></div>` : App.vazio('Nenhuma demanda atende a estes filtros.')}`);
   }
   App.mudancas.filtroRel = el => { F[el.name] = el.type === 'checkbox' ? el.checked : el.value; if (el.name === 'regional') return App.trocarRegional(F, App.telas.relatorio, 'r-reg'); if (el.name === 'sit') { $('r-min').disabled = !comAtraso(); $('r-de').disabled = $('r-ate').disabled = F.sit === 'SEM_PRAZO'; } resultado(); };
   App.acoes.limparRel = () => { F = { ...PADRAO }; App.telas.relatorio(); };
   App.acoes.csvRel = () => {
     const ls = linhas();
     if (!ls.length) return App.toast('Não há demandas para exportar.', 'aviso');
-    const cab = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Regional', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Outras referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)', 'Cobranças', 'Última cobrança', 'Status'];
-    const txt = [cab, ...ls.map(({ d, s, cobs, ult }) => [d.codigo, App.nomeTipo(d.tipoId), d.descricao, NAT[d.natureza], App.regional(d), App.nomeMunicipio(d.municipioId), App.nomePasta(d.pastaId), App.nomeSetor(d.setorId), d.responsavelId ? App.nomeUsuario(d.responsavelId) : '', d.protocolo, ucsTxt(d), br(d.pedidoEm), d.vencimento ? br(d.vencimento) : '', d.realizadaEm ? br(d.realizadaEm) : '', d.encerradaEm ? App.dataHora(d.encerradaEm) : '', s.atraso, s.atrasoUteis, cobs.length, ult ? br(ult.data) : '', SRV.STATUS[d.status]])].map(l => SEC.csvLine(l)).join('\r\n');
+    const cab = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Regional', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Outras referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)', 'Cobranças', 'Última cobrança', 'Status', 'Motivo do encerramento'];
+    const txt = [cab, ...ls.map(({ d, s, cobs, ult }) => [d.codigo, App.nomeTipo(d.tipoId), d.descricao, NAT[d.natureza], App.regional(d), App.nomeMunicipio(d.municipioId), App.nomePasta(d.pastaId), App.nomeSetor(d.setorId), d.responsavelId ? App.nomeUsuario(d.responsavelId) : '', d.protocolo, ucsTxt(d), br(d.pedidoEm), d.vencimento ? br(d.vencimento) : '', d.realizadaEm ? br(d.realizadaEm) : '', d.encerradaEm ? App.dataHora(d.encerradaEm) : '', s.atraso, s.atrasoUteis, cobs.length, ult ? br(ult.data) : '', SRV.STATUS[d.status], App.nomeMotivo(d)])].map(l => SEC.csvLine(l)).join('\r\n');
     App.baixar(`relatorio-atraso-${App.R.hoje}.csv`, '\ufeff' + txt, 'text/csv;charset=utf-8');
   };
 
@@ -132,7 +132,7 @@
       ${agrupar(ls).map(([g, xs]) => h`<tbody>${g ? h`<tr class="imp-grupo"><th colspan="9">${GRUPOS[F.grupo]}: ${g} (${plural(xs.length, 'demanda', 'demandas')}${!comAtraso() ? '' : `; atraso médio de ${media(xs)} dias`})</th></tr>` : ''}
         ${xs.map(({ d, s, cobs, ult }) => h`<tr><td class="imp-cod">${d.codigo}</td><td><strong>${tipoTxt(d)}</strong><br>${App.local(d)}<br>${App.trecho(d, 160)}${d.protocolo ? h`<br>Protocolo: ${d.protocolo}` : ''}${ucsTxt(d) ? h`<br>${ucsTxt(d)}` : ''}${F.cobranca && ult ? h`<br>Última cobrança: ${ult.texto.length > 220 ? ult.texto.slice(0, 217) + '…' : ult.texto}` : ''}</td>
         <td>${App.nomeSetor(d.setorId)}<br>${d.responsavelId ? App.nomeUsuario(d.responsavelId) : 'Sem responsável'}</td><td>${br(d.pedidoEm)}</td><td>${br(d.vencimento)}</td><td>${br(d.realizadaEm)}</td>
-        <td class="imp-num">${vencer() ? s.restam : !comAtraso() ? '—' : h`<strong>${s.atraso}</strong><br>${plural(s.atrasoUteis, 'útil', 'úteis')}`}</td><td>${cobs.length ? h`${cobs.length}<br>${br(ult.data)}` : 'Nenhuma'}</td><td>${SRV.STATUS[d.status]}</td></tr>`)}</tbody>`)}</table>
+        <td class="imp-num">${vencer() ? s.restam : !comAtraso() ? '—' : h`<strong>${s.atraso}</strong><br>${plural(s.atrasoUteis, 'útil', 'úteis')}`}</td><td>${cobs.length ? h`${cobs.length}<br>${br(ult.data)}` : 'Nenhuma'}</td><td>${SRV.STATUS[d.status]}${d.motivoId ? h`<br>${App.nomeMotivo(d)}` : ''}</td></tr>`)}</tbody>`)}</table>
       <p class="imp-total"><strong>Total: ${plural(ls.length, 'demanda', 'demandas')}.</strong> ${!comAtraso() ? '' : `Atraso médio: ${media(ls)} dias. Maior atraso: ${ls[0].s.atraso} dias. `}Sem cobrança registrada: ${ls.filter(l => !l.cobs.length).length}.${comAtraso() ? ' Atraso contado em dias corridos do prazo informado até a realização ou até hoje, com o equivalente em dias úteis abaixo.' : ''}</p>`,
     'landscape', `${App.R.config.marca.sistema} — ${tit}`);
   };
@@ -141,9 +141,9 @@
     const T = { OBSERVACAO: 'Observação', COBRANCA: 'Cobrança', RESPOSTA: 'Resposta', SISTEMA: 'Registro' };
     imprimir(h`${cabecalho(`Ficha da demanda ${d.codigo}`)}<h2>${App.titulo(d)}</h2>
       <table class="imp-ficha">${l('Município e pasta', App.local(d))}${App.internas() ? l('Natureza', NAT[d.natureza]) : ''}${l('Status', SRV.STATUS[d.status] + (s.atraso ? `, ${plural(s.atraso, 'dia', 'dias')} de atraso` : ''))}
-      ${l('Data do pedido', br(d.pedidoEm))}${l('Prazo informado', d.vencimento ? br(d.vencimento) : 'Sem prazo informado')}${l('Data da realização', br(d.realizadaEm))}${d.encerradaEm ? l('Encerrada em', App.dataHora(d.encerradaEm)) : ''}${d.natureza === 'INTERNA' ? l('Origem e destino', `${App.nomeSetor(d.setorOrigemId)} → ${App.nomeSetor(d.setorId)}`) : l('Setor', App.nomeSetor(d.setorId))}${l('Responsável', d.responsavelId && App.nomeUsuario(d.responsavelId))}
+      ${l('Data do pedido', br(d.pedidoEm))}${l('Prazo informado', d.vencimento ? br(d.vencimento) : 'Sem prazo informado')}${l('Data da realização', br(d.realizadaEm))}${d.encerradaEm ? l('Encerrada em', App.dataHora(d.encerradaEm)) : ''}${d.motivoId ? l('Motivo do encerramento', App.nomeMotivo(d)) : ''}${d.natureza === 'INTERNA' ? l('Origem e destino', `${App.nomeSetor(d.setorOrigemId)} → ${App.nomeSetor(d.setorId)}`) : l('Setor', App.nomeSetor(d.setorId))}${l('Responsável', d.responsavelId && App.nomeUsuario(d.responsavelId))}
       ${l('Recebimento', d.recebidaEm && `${App.dataHora(d.recebidaEm)}, por ${App.nomeUsuario(d.recebidaPorId)}`)}${d.natureza === 'EXTERNA' ? l('Protocolo', d.protocolo) : ''}${App.refsDe(d).map(x => l(x.descricao, x.valor))}
-      ${l('Associações', App.vinculosDe(d).map(v => `${v.rot} ${v.cod}`).join('; '))}${l('Anexos', d.anexos.map(a => a.nome).join('; '))}</table>
+      ${l('Anexos', d.anexos.map(a => a.nome).join('; '))}</table>
       <h3>Descrição</h3><p class="imp-texto">${d.descricao}</p><h3>Acompanhamento</h3>
       <table class="imp-tab"><colgroup><col style="width:17%"><col style="width:13%"><col style="width:20%"><col></colgroup><thead><tr><th>Data</th><th>Tipo</th><th>Usuário</th><th>Registro</th></tr></thead><tbody>${d.historico.map(i => h`<tr><td>${App.dataHora(i.em)}</td><td>${T[i.tipo]}</td><td>${App.nomeUsuario(i.userId)}</td><td class="imp-texto">${App.detalheContato(i)}${i.texto}${i.anexos.length ? h`<br>Anexos: ${i.anexos.map(a => a.nome).join('; ')}` : ''}</td></tr>`)}</tbody></table>`,
     'portrait', `${App.R.config.marca.sistema} — ${d.codigo}`);
