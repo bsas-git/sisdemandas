@@ -1,4 +1,4 @@
-# SisDemandas 1.4
+# SisDemandas 1.5
 
 Acompanhamento de demandas junto à concessionária de energia, com o visual do SisDiárias.
 
@@ -15,9 +15,18 @@ Para levar dados do modo local ao servidor: baixe o backup em um e restaure no o
 
 O Windows pode pedir liberação no firewall na primeira vez. Aceite só para redes privadas.
 
+## Ambiente de teste
+
+Cria dados fictícios e estes usuários, todos com a senha `123456`: `admin` (administrador) e `leandro`, `anthony` e `bruno` (operadores do setor Administrativo).
+
+- **No navegador:** no primeiro acesso, use "Criar ambiente de teste".
+- **Em rede:** abra `iniciar-teste-windows.bat`. Ele usa a porta 8081 e a pasta `dados-teste`, separada dos dados reais.
+
+O servidor normal não oferece essa opção. Ao remover os dados de demonstração, os usuários de teste saem e o administrador precisa criar uma senha forte.
+
 ## Atualizar de versões anteriores
 
-Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 1.4 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
+Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 1.5 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
 
 - As UCs e demais referências vinculadas a demandas viram linhas de "Outras referências", com número e identificação no valor; a demanda contratada e a solicitada viram linhas próprias. Ficam só na base antiga: referências sem nenhuma demanda e os campos endereço, classe, subgrupo, modalidade, tensão, medidor, situação, data da solicitação, observação e histórico de alterações.
 - Vindo da 1.0 ou 1.1: o assunto passa para o início da descrição.

@@ -371,19 +371,40 @@
   const A = {};
 
   // Abertas (sem sessão)
-  A.configurar = async (c, p) => {
+  async function criarAdministrador(c, p, senhaTeste) {
     if (c.db.usuarios.length) falha('O sistema já foi configurado.', 'PERMISSAO', 403);
     const login = texto(p.login, 'Login', 40, true).toLowerCase();
     if (!loginOk(login)) falha('Login: use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado.');
     const setor = achar(c.db.setores, (c.db.setores.find(s => s.sigla === 'DIP') || c.db.setores[0]).id, 'Setor');
     const u = { id: uid(), nome: texto(p.nome, 'Nome', 120, true), login, email: '', cargo: '', setorId: setor.id, perfil: 'administrador', ativo: true, trocarSenha: false, sessao: 1, ultimoAcesso: c.agora, criadoEm: c.agora };
-    u.senhaHash = await senhaNova(p.senha, u);
+    u.senhaHash = senhaTeste ? await SEC.hashPassword(senhaTeste) : await senhaNova(p.senha, u);
     c.db.config.marca.empresa = texto(p.empresa, 'Empresa ou órgão', 120, true);
     c.db.usuarios.push(u);
     c.user = u;
-    if (p.demonstracao) await carregarDemonstracao(c, p.senha);
     auditar(c, 'Configuração inicial', u.login);
     return { userId: u.id };
+  }
+  A.configurar = async (c, p) => {
+    const r = await criarAdministrador(c, p);
+    if (p.demonstracao) await carregarDemonstracao(c, p.senha);
+    return r;
+  };
+  // Ambiente de teste: senha fraca de propósito. Só existe no modo local ou com o servidor iniciado com TESTE=1
+  const SENHA_TESTE = '123456';
+  A.configurarTeste = async c => {
+    if (!c.teste) falha('O ambiente de teste não está disponível neste servidor.', 'PERMISSAO', 403);
+    const r = await criarAdministrador(c, { nome: 'Administrador (teste)', login: 'admin', empresa: 'Ambiente de teste' }, SENHA_TESTE);
+    await carregarDemonstracao(c, SENHA_TESTE);
+    const setor = { id: uid(), sigla: 'ADM', nome: 'Administrativo', ativo: true };
+    c.db.setores.push(setor);
+    for (const nome of ['Leandro', 'Anthony', 'Bruno']) {
+      c.db.usuarios.push({ id: uid(), nome, login: nome.toLowerCase(), email: '', cargo: '', setorId: setor.id, perfil: 'operador', ativo: true, trocarSenha: false, sessao: 1, ultimoAcesso: '', criadoEm: c.agora, demo: true, senhaHash: await SEC.hashPassword(SENHA_TESTE) });
+    }
+    c.db.usuarios.forEach(u => { u.trocarSenha = false; });
+    c.db.config.teste = true;
+    const d = await A.criarDemanda(c, { natureza: 'INTERNA', tipoId: c.db.tipos.find(t => t.nome === 'Levantamento de documentos').id, municipioId: c.db.municipios[0].id, pastaId: c.db.pastas[0].id, descricao: 'Reunir as faturas dos últimos 12 meses.', setorId: setor.id, pedidoEm: c.hoje, vencimento: PRZ.somaDias(c.hoje, 7) });
+    c.db.demandas.find(x => x.id === d.id).demo = true;
+    return r;
   };
   A.login = async (c, p) => {
     const ident = String(p.login || '').trim().toLowerCase().slice(0, 120);
@@ -850,6 +871,10 @@
     });
     if (!c.db.demandas.length) c.db.sequencias = {};
     auditar(c, 'Dados de demonstração removidos');
+    if (c.db.config.teste) { // sai do teste: a senha 123456 deixa de servir para continuar
+      delete c.db.config.teste;
+      c.db.usuarios.forEach(u => { u.trocarSenha = true; u.sessao++; });
+    }
     return {};
   };
 
@@ -958,7 +983,7 @@
   }
 
   // ---------------------------------------------------------------- despacho
-  const ABERTAS = ['configurar', 'login'];
+  const ABERTAS = ['configurar', 'configurarTeste', 'login'];
   const LEITURA = ['auditoria'];
   function contexto(db, user, freio, ms) {
     const hoje = PRZ.hojeISO(ms);
@@ -973,6 +998,7 @@
       if (user.trocarSenha && metodo !== 'trocarSenha') falha('Troque a senha provisória para continuar.', 'TROCAR_SENHA', 403);
     }
     const c = contexto(db, user, amb.freio, amb.agora || Date.now());
+    c.teste = amb.teste === true;
     const resultado = await A[metodo](c, params && typeof params === 'object' ? params : {});
     const mudou = !LEITURA.includes(metodo);
     if (mudou) db.rev++;

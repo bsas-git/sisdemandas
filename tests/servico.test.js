@@ -255,6 +255,17 @@ test('módulo de internas: bloqueia novas e preserva as existentes', async () =>
   assert.equal(db.config.modulos.demandasInternas, false); assert.ok(db.config.nomenclatura.modelo);
   await como(adm, 'salvarModulos', { demandasInternas: true }); await como(adm, 'criarDemanda', dem());
 });
+test('ambiente de teste: só quando liberado, usuários prontos e saída segura', async () => {
+  const db = S.baseInicial(), freio = SEC.createLoginThrottle({ now: () => AGORA }), ex = (m, p, o) => S.exec(db, m, p, { freio, agora: AGORA, ...o }).then(r => r.resultado);
+  await rec(ex('configurarTeste', {}), /não está disponível/); assert.equal(db.usuarios.length, 0);
+  const { userId } = await ex('configurarTeste', {}, { teste: true });
+  const adm = db.setores.find(s => s.nome === 'Administrativo').id;
+  for (const login of ['admin', 'leandro', 'anthony', 'bruno']) { const u = db.usuarios.find(x => x.id === undefined || x.login === login); assert.equal((await ex('login', { login, senha: '123456' })).userId, u.id); assert.equal(u.trocarSenha, false); if (login !== 'admin') assert.equal(u.setorId, adm); }
+  assert.equal(db.notificacoes.filter(n => db.usuarios.find(u => u.id === n.userId).setorId === adm).length, 3);
+  await rec(ex('configurarTeste', {}, { teste: true }), /já foi configurado/); S.validarBase(db);
+  await ex('removerDemonstracao', {}, { userId });
+  assert.deepEqual([db.usuarios.map(u => [u.login, u.trocarSenha]), db.demandas.length, db.config.teste], [[['admin', true]], 0, undefined]);
+});
 test('demonstração carrega coerente e sai por inteiro', async () => {
   const db = S.baseInicial(), freio = SEC.createLoginThrottle();
   const { resultado } = await S.exec(db, 'configurar', { nome: 'A', login: 'admin', senha: SENHA, empresa: 'E', demonstracao: true }, { freio, agora: AGORA });

@@ -66,6 +66,7 @@ function criarServidor(opc) {
   const sessoes = new Map(); // guarda só o SHA-256 do token
   const chaveDe = t => crypto.createHash('sha256').update(t).digest('hex');
   const codigoInicial = db.usuarios.length ? null : crypto.randomBytes(4).toString('hex').toUpperCase();
+  const teste = opc.teste === true;
   const seguro = opc.https || process.env.COOKIE_SEGURO === '1';
   const NOME = 'sisdemandas';
 
@@ -122,7 +123,7 @@ function criarServidor(opc) {
       if (o && new URL(o).host !== req.headers.host) throw new SRV.Erro('Origem não permitida.', 'ORIGEM', 403);
     }
     if (rota === 'publico' && req.method === 'GET') {
-      return json(req, res, 200, { ...SRV.publico(db), pedirCodigo: !db.usuarios.length && !local(req) });
+      return json(req, res, 200, { ...SRV.publico(db), pedirCodigo: !db.usuarios.length && !local(req), permiteTeste: teste });
     }
     if (rota === 'retrato' && req.method === 'GET') {
       const s = sessaoDe(req, url.searchParams.get('ativo') === '1');
@@ -136,14 +137,15 @@ function criarServidor(opc) {
       const s = sessaoDe(req, true);
       const { metodo, params } = lerJson(await corpo(req, 4 * 1024 * 1024));
       if (metodo === 'importarBase' || metodo === 'exportarBase') throw new SRV.Erro('Ação desconhecida.', 'NAO_ENCONTRADO', 404);
-      if (metodo === 'login' || metodo === 'configurar') limitarIp(req);
-      if (metodo === 'configurar' && codigoInicial && !local(req) && !SEC.constantTimeEqual(String((params || {}).codigo || '').trim().toUpperCase(), codigoInicial)) throw new SRV.Erro('Informe o código mostrado na janela do servidor.', 'PERMISSAO', 403);
+      const inicial = metodo === 'configurar' || metodo === 'configurarTeste';
+      if (metodo === 'login' || inicial) limitarIp(req);
+      if (inicial && codigoInicial && !local(req) && !SEC.constantTimeEqual(String((params || {}).codigo || '').trim().toUpperCase(), codigoInicial)) throw new SRV.Erro('Informe o código mostrado na janela do servidor.', 'PERMISSAO', 403);
       const r = await emFila(async () => {
-        const x = await SRV.exec(db, metodo, params, { userId: s && s.u.id, freio, agora: agora() });
+        const x = await SRV.exec(db, metodo, params, { userId: s && s.u.id, freio, agora: agora(), teste });
         if (x.mudou) await gravarOuDesfazer();
         return x.resultado;
       });
-      if (['login', 'configurar', 'trocarSenha'].includes(metodo)) { if (s) sessoes.delete(s.k); abrirSessao(res, r.userId); }
+      if (['login', 'configurar', 'configurarTeste', 'trocarSenha'].includes(metodo)) { if (s) sessoes.delete(s.k); abrirSessao(res, r.userId); }
       return json(req, res, 200, r);
     }
     if (rota === 'sair' && req.method === 'POST') {
@@ -237,13 +239,14 @@ if (require.main === module) {
   const porta = Number(process.env.PORTA) || 8080, host = process.env.HOST || '0.0.0.0';
   const cert = path.join(__dirname, 'certificado');
   const tls = fs.existsSync(path.join(cert, 'cert.pem')) ? { cert: fs.readFileSync(path.join(cert, 'cert.pem')), key: fs.readFileSync(path.join(cert, 'key.pem')) } : null;
-  const srv = criarServidor({ dados: process.env.DADOS || path.join(__dirname, 'dados'), https: tls });
+  const srv = criarServidor({ dados: process.env.DADOS || path.join(__dirname, 'dados'), https: tls, teste: process.env.TESTE === '1' });
   srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `A porta ${porta} já está em uso. Feche o outro programa ou defina PORTA.` : e.message); process.exit(1); });
   srv.listen(porta, host, () => {
     const p = tls ? 'https' : 'http';
     console.log(`\nSisDemandas no ar.\n  Neste computador: ${p}://localhost:${porta}`);
     if (host === '0.0.0.0') Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).forEach(i => console.log(`  Na rede:          ${p}://${i.address}:${porta}`));
     if (srv.codigoInicial) console.log(`\nPrimeiro acesso: abra o endereço e crie o administrador.\nSe abrir de outro computador, use o código: ${srv.codigoInicial}`);
+    if (process.env.TESTE === '1') console.log('\nAMBIENTE DE TESTE: senhas fracas. Não use dados reais.');
     if (!tls) console.log('\nAviso: sem HTTPS, as senhas trafegam abertas na rede. Veja o LEIA-ME para ativar o certificado.');
     srv.limparArquivos().catch(e => console.error('Limpeza de anexos:', e.message));
     setInterval(() => srv.limparArquivos().catch(e => console.error('Limpeza de anexos:', e.message)), 6 * 3600000).unref();

@@ -62,8 +62,9 @@
           ${p.pedirCodigo ? campo('Código do servidor', 'codigo', { obrig: true, nota: 'Aparece na janela em que o servidor foi iniciado.' }) : ''}
           <label class="flex items-start gap-2.5 text-xs text-slate-700"><input type="checkbox" name="demonstracao" class="mt-0.5" /><span><strong>Carregar dados de demonstração.</strong> Cria 8 demandas e os usuários marina, tiago e paula, com a senha acima e troca obrigatória na primeira entrada. Você pode remover tudo depois.</span></label>
           ${erro}<button type="submit" class="${C.pri} w-full !py-3 !text-sm"><i class="fa-solid fa-user-shield"></i> Criar administrador e entrar</button>
-        </form></div>${rodape(App.T.modo === 'local' ? modo : 'A senha é guardada só como hash PBKDF2 com sal. Ninguém consegue recuperá-la: anote em local seguro.')}`);
+        </form>${p.permiteTeste ? h`<form id="f-teste" class="mt-5 p-4 rounded-2xl border border-amber-200 bg-amber-50 space-y-3" novalidate><p class="text-xs text-amber-900"><strong>Só quer testar?</strong> Cria dados fictícios e os usuários admin, leandro, anthony e bruno, todos com a senha 123456. Não use dados reais.</p>${p.pedirCodigo ? campo('Código do servidor', 'codigo', { obrig: true }) : ''}${erro}<button type="submit" class="${C.sec} w-full"><i class="fa-solid fa-puzzle-piece"></i> Criar ambiente de teste</button></form>` : ''}</div>${rodape(App.T.modo === 'local' ? modo : 'A senha é guardada só como hash PBKDF2 com sal. Ninguém consegue recuperá-la: anote em local seguro.')}`);
       $('f-config').addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; App.enviar(f, async () => { const d = App.dadosDe(f); if (d.senha !== d.senha2) throw new Error('As duas senhas não são iguais.'); await App.T.acao('configurar', d); await entrar(); }); });
+      if ($('f-teste')) $('f-teste').addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; App.enviar(f, async () => { await App.T.acao('configurarTeste', App.dadosDe(f)); await entrar(); }); });
     } else {
       pintar('acesso-form', h`<div><h2 class="text-xl font-extrabold text-slate-900">Acesso restrito ao sistema</h2><p class="text-xs text-slate-500 mt-1 mb-6">Informe seu login ou e-mail e sua senha.</p>
         ${aviso ? h`<div role="status" class="mb-4 p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-semibold">${aviso}</div>` : ''}
@@ -161,6 +162,7 @@
     const R = App.R;
     pintar('faixa', h`<div class="flex flex-wrap items-center justify-between gap-2">
       <span class="text-slate-300">Concessionária: <strong class="text-amber-300">${R.config.concessionaria}</strong></span>
+      ${R.config.teste ? h`<span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold">AMBIENTE DE TESTE: não use dados reais</span>` : ''}
       ${semRede ? h`<span class="text-rose-300 font-semibold"><i class="fa-solid fa-plug-circle-xmark"></i> Sem conexão: a tela pode estar desatualizada</span>`
       : App.T.modo === 'servidor' ? h`<span class="text-emerald-300 font-semibold"><i class="fa-solid fa-server"></i> Conectado ao servidor</span>`
         : h`<span class="text-amber-300 font-semibold"><i class="fa-solid fa-laptop"></i> Modo local: dados só neste navegador</span>`}</div>`);
@@ -191,7 +193,7 @@
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
       <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => !x[2] || App.pode(x[2])).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.4</span></div>`);
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.5</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];

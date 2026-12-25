@@ -69,14 +69,14 @@
   const b64 = async blob => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.readAsDataURL(blob); });
   const local = {
     modo: 'local',
-    publico: async () => SRV.publico(await ler()),
+    publico: async () => ({ ...SRV.publico(await ler()), permiteTeste: true }),
     acao: (metodo, params) => comTrava(async () => {
       const db = await ler();
-      const aberta = metodo === 'login' || metodo === 'configurar';
+      const aberta = ['login', 'configurar', 'configurarTeste'].includes(metodo);
       const u = aberta ? null : usuarioLocal(db, true);
-      const r = await SRV.exec(db, metodo, params, { userId: u && u.id, freio });
+      const r = await SRV.exec(db, metodo, params, { userId: u && u.id, freio, teste: true });
       if (r.mudou) await gravar(db);
-      if (r.resultado.userId && ['login', 'configurar', 'trocarSenha'].includes(metodo)) {
+      if (r.resultado.userId && ['login', 'configurar', 'configurarTeste', 'trocarSenha'].includes(metodo)) {
         guardarSessao({ id: r.resultado.userId, v: db.usuarios.find(x => x.id === r.resultado.userId).sessao, visto: Date.now() });
       }
       return r.resultado;
