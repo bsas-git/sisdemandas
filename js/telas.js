@@ -68,9 +68,10 @@
       ${f('status', 'Status', [op('ABERTAS', 'Em aberto', F.status), op('', 'Todos os status', F.status), ...ops(App.statusVisiveis(), F.status)])}
       ${f('sit', 'Prazo', [op('', 'Qualquer prazo', F.sit), op('ATRASADA', 'Em atraso', F.sit), op('A_VENCER', 'A vencer', F.sit), op('SEM_PRAZO', 'Sem prazo informado', F.sit), op('COBRAR', 'Cobrar hoje', F.sit)])}
       ${App.internas() ? f('natureza', 'Natureza', [op('', 'Internas e externas', F.natureza), op('INTERNA', 'Internas', F.natureza), op('EXTERNA', 'Externas', F.natureza)]) : ''}
-      ${f('municipio', 'Município', [op('', 'Todos os municípios', F.municipio), ...emOrdem(R.municipios).map(s => op(s.id, s.nome, F.municipio))])}
+      ${f('regional', 'Regional', [op('', 'Todas as regionais', F.regional), ...App.regionais().map(r => op(r, r, F.regional))])}
+      ${f('municipio', 'Município', [op('', 'Todos os municípios', F.municipio), ...App.municipiosDe(F.regional).map(s => op(s.id, s.nome, F.municipio))])}
       ${f('pasta', 'Pasta', [op('', 'Todas as pastas', F.pasta), ...emOrdem(R.pastas).map(s => op(s.id, s.nome, F.pasta))])}
-      ${f('setor', 'Setor', [op('', 'Todos os setores', F.setor), ...R.setores.map(s => op(s.id, s.nome, F.setor))])}
+      ${App.internas() ? f('setor', 'Setor', [op('', 'Todos os setores', F.setor), ...R.setores.map(s => op(s.id, s.nome, F.setor))]) : ''}
       ${f('tipo', 'Tipo', [op('', 'Todos os tipos', F.tipo), ...R.tipos.map(s => op(s.id, s.nome, F.tipo))])}
       <label class="flex items-center gap-2 text-xs text-slate-700 px-1"><input type="checkbox" id="f-minhas" name="minhas" data-m="filtrar" ${F.minhas ? h`checked` : ''} /> Só as minhas</label>
       ${App.pode('demanda_criar') ? h`<button type="button" data-a="ir" data-tela="nova" class="${C.pri} ml-auto"><i class="fa-solid fa-plus"></i> Nova demanda</button>` : ''}
@@ -79,7 +80,7 @@
   };
   function listar() {
     const F = App.filtros, R = App.R, q = SRV.semAcento(F.q);
-    if (!App.internas()) F.natureza = '';
+    if (!App.internas()) F.natureza = F.setor = '';
     const ls = R.demandas.filter(d => {
       const s = App.sit(d);
       if (F.status === 'ABERTAS' ? !App.aberta(d) : F.status && d.status !== F.status) return false;
@@ -88,6 +89,7 @@
       if (F.sit === 'SEM_PRAZO' && s.cod !== 'SEM_PRAZO') return false;
       if (F.sit === 'COBRAR' && !(App.aberta(d) && d.proximaCobranca && d.proximaCobranca <= R.hoje)) return false;
       if ((F.natureza && d.natureza !== F.natureza) || (F.setor && d.setorId !== F.setor) || (F.tipo && d.tipoId !== F.tipo)) return false;
+      if (F.regional && App.regional(d) !== F.regional) return false;
       if ((F.municipio && d.municipioId !== F.municipio) || (F.pasta && d.pastaId !== F.pasta)) return false;
       if (F.minhas && d.criadorId !== R.eu.id && d.responsavelId !== R.eu.id) return false;
       if (q && !SRV.semAcento([d.codigo, App.titulo(d), d.descricao, d.protocolo, App.local(d), App.refsTxt(d), ...d.historico.map(i => i.protocolo || '')].join(' ')).includes(q)) return false;
@@ -96,7 +98,9 @@
     pintar('lista', ls.length ? h`<p class="text-xs text-slate-600">${plural(ls.length, 'demanda encontrada', 'demandas encontradas')}, por prazo.</p>${ls.slice(0, F.n).map(cartao)}${ls.length > F.n ? h`<div class="text-center"><button type="button" data-a="maisLista" class="${C.sec}">Mostrar mais ${Math.min(30, ls.length - F.n)}</button></div>` : ''}`
       : vazio(R.demandas.length ? 'Nenhuma demanda atende a estes filtros.' : 'Nenhuma demanda cadastrada ainda. Use "Nova demanda" para começar.'));
   }
-  App.mudancas.filtrar = el => { App.filtros[el.name] = el.type === 'checkbox' ? el.checked : el.value; App.filtros.n = 30; listar(); };
+  App.mudancas.filtrar = el => { App.filtros[el.name] = el.type === 'checkbox' ? el.checked : el.value; App.filtros.n = 30; if (el.name === 'regional') trocarRegional(App.filtros, App.telas.demandas, 'f-regional'); else listar(); };
+  // A regional limita a lista de municípios; um município de outra regional é desmarcado
+  const trocarRegional = App.trocarRegional = (F, redesenhar, id) => { if (F.municipio && !App.municipiosDe(F.regional).some(m => m.id === F.municipio)) F.municipio = ''; redesenhar(); $(id).focus(); };
   App.digitacoes.filtrarTexto = el => { App.filtros.q = el.value; App.filtros.n = 30; listar(); };
   App.acoes.maisLista = () => { App.filtros.n += 30; listar(); };
 

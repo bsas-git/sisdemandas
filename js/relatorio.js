@@ -3,10 +3,10 @@
   'use strict';
   const App = window.App, SRV = window.SisService, SEC = window.SisSecurity;
   const { h, $, pintar, C, op, ops, campo, br, plural } = App;
-  const PADRAO = { sit: 'ATRASADAS', de: '', ate: '', natureza: '', tipo: '', setor: '', resp: '', municipio: '', pasta: '', uc: '', min: '1', grupo: 'setor', cobranca: true };
+  const PADRAO = { sit: 'ATRASADAS', de: '', ate: '', natureza: '', tipo: '', setor: '', resp: '', regional: '', municipio: '', pasta: '', uc: '', min: '1', grupo: 'setor', cobranca: true };
   let F = { ...PADRAO };
   const SITS = { ATRASADAS: 'Em atraso (em aberto)', CONCLUIDAS_ATRASO: 'Realizadas com atraso', TODAS_ATRASO: 'Todas com atraso', A_VENCER: 'A vencer nos próximos dias', SEM_PRAZO: 'Sem prazo informado' };
-  const GRUPOS = { setor: 'Setor', municipio: 'Município', pasta: 'Pasta', tipo: 'Tipo de demanda', resp: 'Responsável', natureza: 'Natureza', nenhum: 'Sem agrupar' };
+  const GRUPOS = { setor: 'Setor', regional: 'Regional', municipio: 'Município', pasta: 'Pasta', tipo: 'Tipo de demanda', resp: 'Responsável', natureza: 'Natureza', nenhum: 'Sem agrupar' };
   const ordem = l => l.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const grupos = () => { const g = { ...GRUPOS }; if (!App.internas()) delete g.natureza; return g; };
   const NAT = { INTERNA: 'Interna', EXTERNA: 'Externa' };
@@ -25,13 +25,14 @@
       if (F.tipo && d.tipoId !== F.tipo) return false;
       if (F.setor && d.setorId !== F.setor) return false;
       if (F.resp && (F.resp === '-' ? d.responsavelId : d.responsavelId !== F.resp)) return false;
+      if (F.regional && App.regional(d) !== F.regional) return false;
       if ((F.municipio && d.municipioId !== F.municipio) || (F.pasta && d.pastaId !== F.pasta)) return false;
       if (q && !SRV.semAcento(App.refsTxt(d)).includes(q)) return false;
       return true;
     }).map(x => { const c = x.d.historico.filter(i => i.tipo === 'COBRANCA'); return { ...x, cobs: c, ult: c.sort((a, b) => (a.data < b.data ? -1 : 1)).at(-1) }; })
       .sort((a, b) => b.s.atraso - a.s.atraso || App.porPrazo(a.d, b.d));
   }
-  const chaveGrupo = d => ({ setor: () => App.nomeSetor(d.setorId), municipio: () => App.nomeMunicipio(d.municipioId), pasta: () => App.nomePasta(d.pastaId), tipo: () => App.nomeTipo(d.tipoId), resp: () => (d.responsavelId ? App.nomeUsuario(d.responsavelId) : 'Sem responsável'), natureza: () => NAT[d.natureza], nenhum: () => '' }[F.grupo]());
+  const chaveGrupo = d => ({ setor: () => App.nomeSetor(d.setorId), regional: () => App.regional(d), municipio: () => App.nomeMunicipio(d.municipioId), pasta: () => App.nomePasta(d.pastaId), tipo: () => App.nomeTipo(d.tipoId), resp: () => (d.responsavelId ? App.nomeUsuario(d.responsavelId) : 'Sem responsável'), natureza: () => NAT[d.natureza], nenhum: () => '' }[F.grupo]());
   function agrupar(ls) {
     const m = new Map();
     ls.forEach(l => { const k = chaveGrupo(l.d); m.has(k) ? m.get(k).push(l) : m.set(k, [l]); });
@@ -45,6 +46,7 @@
     if (F.tipo) p.push('tipo ' + App.nomeTipo(F.tipo));
     if (F.setor) p.push('setor ' + App.nomeSetor(F.setor));
     if (F.resp) p.push(F.resp === '-' ? 'sem responsável' : 'responsável ' + App.nomeUsuario(F.resp));
+    if (F.regional) p.push(F.regional === 'Sem regional' ? 'sem regional' : 'regional ' + F.regional);
     if (F.municipio) p.push('município ' + App.nomeMunicipio(F.municipio));
     if (F.pasta) p.push('pasta ' + App.nomePasta(F.pasta));
     if (F.uc) p.push(`referência "${F.uc}"`);
@@ -65,7 +67,8 @@
         ${cp('Situação', 'sit', { opcoes: ops(SITS, F.sit), id: 'r-sit' })}
         ${cp('Prazo de', 'de', { tipo: 'date', valor: F.de, id: 'r-de', travado: F.sit === 'SEM_PRAZO' })}${cp('Prazo até', 'ate', { tipo: 'date', valor: F.ate, id: 'r-ate', travado: F.sit === 'SEM_PRAZO' })}
         ${cp('Atraso mínimo (dias)', 'min', { tipo: 'number', valor: F.min, min: 1, id: 'r-min', travado: !comAtraso() })}
-        ${cp('Município', 'municipio', { opcoes: [op('', 'Todos', F.municipio), ...ordem(R.municipios).map(t => op(t.id, t.nome, F.municipio))], id: 'r-mun' })}
+        ${cp('Regional', 'regional', { opcoes: [op('', 'Todas', F.regional), ...App.regionais().map(r => op(r, r, F.regional))], id: 'r-reg' })}
+        ${cp('Município', 'municipio', { opcoes: [op('', 'Todos', F.municipio), ...App.municipiosDe(F.regional).map(t => op(t.id, t.nome, F.municipio))], id: 'r-mun' })}
         ${cp('Pasta', 'pasta', { opcoes: [op('', 'Todas', F.pasta), ...ordem(R.pastas).map(t => op(t.id, t.nome, F.pasta))], id: 'r-pasta' })}
         ${App.internas() ? cp('Natureza', 'natureza', { opcoes: [op('', 'Todas', F.natureza), ...ops(NAT, F.natureza)], id: 'r-nat' }) : ''}
         ${cp('Tipo', 'tipo', { opcoes: [op('', 'Todos', F.tipo), ...R.tipos.map(t => op(t.id, t.nome, F.tipo))], id: 'r-tipo' })}
@@ -96,13 +99,13 @@
         <td class="p-3 font-extrabold whitespace-nowrap ${comAtraso() ? 'text-rose-700' : ''}">${vencer() ? atrasoTxt(s) : !comAtraso() ? '—' : h`${plural(s.atraso, 'dia', 'dias')}<div class="font-normal text-slate-500">${plural(s.atrasoUteis, 'útil', 'úteis')}</div>`}</td>
         <td class="p-3 whitespace-nowrap">${cobs.length}${ult ? h`<div class="text-slate-500">${br(ult.data)}</div>` : ''}</td><td class="p-3 font-semibold">${SRV.STATUS[d.status]}</td></tr>`)}</tbody>`)}</table></div>` : App.vazio('Nenhuma demanda atende a estes filtros.')}`);
   }
-  App.mudancas.filtroRel = el => { F[el.name] = el.type === 'checkbox' ? el.checked : el.value; if (el.name === 'sit') { $('r-min').disabled = !comAtraso(); $('r-de').disabled = $('r-ate').disabled = F.sit === 'SEM_PRAZO'; } resultado(); };
+  App.mudancas.filtroRel = el => { F[el.name] = el.type === 'checkbox' ? el.checked : el.value; if (el.name === 'regional') return App.trocarRegional(F, App.telas.relatorio, 'r-reg'); if (el.name === 'sit') { $('r-min').disabled = !comAtraso(); $('r-de').disabled = $('r-ate').disabled = F.sit === 'SEM_PRAZO'; } resultado(); };
   App.acoes.limparRel = () => { F = { ...PADRAO }; App.telas.relatorio(); };
   App.acoes.csvRel = () => {
     const ls = linhas();
     if (!ls.length) return App.toast('Não há demandas para exportar.', 'aviso');
-    const cab = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Outras referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)', 'Cobranças', 'Última cobrança', 'Status'];
-    const txt = [cab, ...ls.map(({ d, s, cobs, ult }) => [d.codigo, App.nomeTipo(d.tipoId), d.descricao, NAT[d.natureza], App.nomeMunicipio(d.municipioId), App.nomePasta(d.pastaId), App.nomeSetor(d.setorId), d.responsavelId ? App.nomeUsuario(d.responsavelId) : '', d.protocolo, ucsTxt(d), br(d.pedidoEm), d.vencimento ? br(d.vencimento) : '', d.realizadaEm ? br(d.realizadaEm) : '', d.encerradaEm ? App.dataHora(d.encerradaEm) : '', s.atraso, s.atrasoUteis, cobs.length, ult ? br(ult.data) : '', SRV.STATUS[d.status]])].map(l => SEC.csvLine(l)).join('\r\n');
+    const cab = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Regional', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Outras referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)', 'Cobranças', 'Última cobrança', 'Status'];
+    const txt = [cab, ...ls.map(({ d, s, cobs, ult }) => [d.codigo, App.nomeTipo(d.tipoId), d.descricao, NAT[d.natureza], App.regional(d), App.nomeMunicipio(d.municipioId), App.nomePasta(d.pastaId), App.nomeSetor(d.setorId), d.responsavelId ? App.nomeUsuario(d.responsavelId) : '', d.protocolo, ucsTxt(d), br(d.pedidoEm), d.vencimento ? br(d.vencimento) : '', d.realizadaEm ? br(d.realizadaEm) : '', d.encerradaEm ? App.dataHora(d.encerradaEm) : '', s.atraso, s.atrasoUteis, cobs.length, ult ? br(ult.data) : '', SRV.STATUS[d.status]])].map(l => SEC.csvLine(l)).join('\r\n');
     App.baixar(`relatorio-atraso-${App.R.hoje}.csv`, '\ufeff' + txt, 'text/csv;charset=utf-8');
   };
 

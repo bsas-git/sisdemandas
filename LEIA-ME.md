@@ -1,4 +1,4 @@
-# SisDemandas 1.7
+# SisDemandas 1.8
 
 Acompanhamento de demandas junto à concessionária de energia, com o visual do SisDiárias.
 
@@ -26,7 +26,7 @@ O servidor normal não oferece essa opção. Ao remover os dados de demonstraç�
 
 ## Atualizar de versões anteriores
 
-Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 1.7 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
+Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 1.8 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
 
 - As UCs e demais referências vinculadas a demandas viram linhas de "Outras referências", com número e identificação no valor; a demanda contratada e a solicitada viram linhas próprias. Ficam só na base antiga: referências sem nenhuma demanda e os campos endereço, classe, subgrupo, modalidade, tensão, medidor, situação, data da solicitação, observação e histórico de alterações.
 - Vindo da 1.0 ou 1.1: o assunto passa para o início da descrição.

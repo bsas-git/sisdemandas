@@ -4,7 +4,7 @@
   const App = window.App, SRV = window.SisService, PRZ = window.SisPrazos;
   const { h, $, pintar, C, campo, toast } = App;
   App.V = { tela: 'painel', id: null };
-  App.filtros = { q: '', status: 'ABERTAS', sit: '', natureza: '', municipio: '', pasta: '', setor: '', tipo: '', minhas: false, n: 30 };
+  App.filtros = { q: '', status: 'ABERTAS', sit: '', natureza: '', regional: '', municipio: '', pasta: '', setor: '', tipo: '', minhas: false, n: 30 };
 
   // ------------------------------------------------------------------ consultas ao retrato
   const por = (l, id) => App.R[l].find(x => x.id === id);
@@ -12,6 +12,11 @@
   App.nomeUsuario = id => (id ? (por('usuarios', id) || {}).nome || 'Usuário excluído' : 'Sistema');
   App.nomeTipo = id => (por('tipos', id) || {}).nome || '—';
   App.nomeMunicipio = id => (por('municipios', id) || {}).nome || 'Sem município';
+  App.regional = d => (por('municipios', d.municipioId) || {}).regional || 'Sem regional';
+  // Filtro por regional: as que existem no cadastro, mais "Sem regional" se houver município sem ela
+  App.regionais = () => [...new Set(App.R.municipios.map(m => m.regional || 'Sem regional'))].sort((a, b) => (a === 'Sem regional') - (b === 'Sem regional') || a.localeCompare(b, 'pt-BR'));
+  /** Municípios da regional escolhida (ou todos), em ordem. */
+  App.municipiosDe = r => App.R.municipios.filter(m => !r || (m.regional || 'Sem regional') === r).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   App.nomePasta = id => (por('pastas', id) || {}).nome || 'Sem pasta';
   App.local = d => `${App.nomeMunicipio(d.municipioId)}, ${App.nomePasta(d.pastaId)}`;
   App.internas = () => App.R.config.modulos.demandasInternas;
@@ -199,7 +204,7 @@
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
       <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => (!x[2] || App.pode(x[2])) && (x[0] !== 'recebimento' || App.internas())).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.7</span></div>`);
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.8</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];
@@ -221,7 +226,7 @@
     desenhar(true);
     if (tela === 'demanda') { const n = App.R.notificacoes.some(x => x.demandaId === id && !x.lidaEm && x.tipo !== 'CHEGOU'); if (n) App.agir('lerNotificacoes', { demandaId: id }).catch(() => {}); }
   };
-  App.acoes.ir = el => { if (el.dataset.f) Object.assign(App.filtros, { q: '', status: 'ABERTAS', sit: '', natureza: '', municipio: '', pasta: '', setor: '', tipo: '', minhas: false, n: 30 }, JSON.parse(el.dataset.f)); App.ir(el.dataset.tela); };
+  App.acoes.ir = el => { if (el.dataset.f) Object.assign(App.filtros, { q: '', status: 'ABERTAS', sit: '', natureza: '', regional: '', municipio: '', pasta: '', setor: '', tipo: '', minhas: false, n: 30 }, JSON.parse(el.dataset.f)); App.ir(el.dataset.tela); };
   App.acoes.abrir = el => { const t = el.closest('#toasts > div'); if (t) t.remove(); App.fecharModais(); App.ir('demanda', el.dataset.id); };
   const menu = v => { const l = $('lateral'), abrir = v === undefined ? l.classList.contains('-translate-x-full') : v; l.classList.toggle('-translate-x-full', !abrir); $('fundo-menu').classList.toggle('hidden', !abrir); };
   App.acoes.menu = () => menu();
