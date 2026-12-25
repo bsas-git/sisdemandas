@@ -1,0 +1,50 @@
+@font-face { font-family: Inter; src: url(fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Font Awesome 6 Free'; src: url(fonts/fa-solid-900.woff2) format('woff2'); font-weight: 900; font-display: block; }
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --brand-primary: #1d4ed8; --brand-primary-hover: #1e40af; --brand-primary-light: #eff6ff; --brand-primary-border: #bfdbfe; }
+body { font-family: Inter, Arial, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+.bg-brand { background-color: var(--brand-primary) !important; }
+.hover\:bg-brand-dark:hover { background-color: var(--brand-primary-hover) !important; }
+.text-brand { color: var(--brand-primary) !important; }
+.hover\:text-brand:hover { color: var(--brand-primary) !important; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Impressão a laser monocromática: preto puro, fio fino, sem fundo cinza (evita retícula e gasto de toner) */
+#impressao { display: none; }
+@media print {
+  html, body { background: #fff !important; min-height: 0 !important; display: block !important; }
+  body > *:not(#impressao) { display: none !important; }
+  #impressao { display: block; color: #000; font: 8.5pt/1.35 Inter, Arial, sans-serif; }
+  #impressao * { color: #000 !important; background: none !important; }
+  .imp-cab { display: flex; align-items: flex-start; gap: 4mm; border-bottom: 1.2pt solid #000; padding-bottom: 2.5mm; margin-bottom: 2.5mm; }
+  .imp-cab img { height: 12mm; max-width: 40mm; object-fit: contain; filter: grayscale(1) contrast(1.3); }
+  .imp-cab strong, .imp-cab span { display: block; }
+  .imp-cab strong { font-size: 10pt; }
+  .imp-cab span { font-size: 7.5pt; }
+  .imp-tit { margin-left: auto; text-align: right; }
+  .imp-tit h1 { font-size: 12pt; font-weight: 800; }
+  .imp-filtros { margin-bottom: 3mm; }
+  .imp-tab { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .imp-tab th, .imp-tab td { border: 0.5pt solid #000; padding: 1.2mm 1.6mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .imp-tab thead { display: table-header-group; }
+  .imp-tab thead th { font-size: 7.5pt; font-weight: 700; border-bottom-width: 1.2pt; overflow-wrap: normal; }
+  .imp-tab tr { break-inside: avoid; }
+  .imp-grupo th { font-weight: 800; font-size: 9pt; border-left: 0 !important; border-right: 0 !important; padding-top: 3mm; break-after: avoid; }
+  .imp-cod { font-weight: 700; font-size: 7.5pt; }
+  .imp-num { text-align: right !important; }
+  .imp-num strong { font-size: 10pt; }
+  .imp-total { margin-top: 3mm; break-inside: avoid; }
+  #impressao h2 { font-size: 12pt; font-weight: 800; margin-bottom: 2mm; }
+  #impressao h3 { font-size: 10pt; font-weight: 800; margin: 4mm 0 1.5mm; break-after: avoid; }
+  .imp-ficha { width: 100%; border-collapse: collapse; }
+  .imp-ficha th, .imp-ficha td { border-bottom: 0.5pt solid #000; padding: 1.2mm 0; text-align: left; vertical-align: top; }
+  .imp-ficha th { width: 42mm; font-weight: 700; }
+  .imp-texto { white-space: pre-wrap; }
+}

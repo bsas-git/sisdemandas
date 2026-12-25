@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SisDemandas</title>
+  <link rel="stylesheet" href="./css/app.css" />
+  <style id="pagina-impressao"></style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+  <div id="toasts" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-[140] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <div id="tela-acesso" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+    <div class="max-w-4xl w-full bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-slate-700/30">
+      <div id="acesso-marca" class="lg:col-span-5 bg-brand text-white p-8 flex flex-col justify-between"></div>
+      <div id="acesso-form" class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between"></div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden min-h-screen flex flex-col">
+    <header class="sticky top-0 z-40 bg-white/95 border-b border-slate-200">
+      <div id="faixa" class="bg-slate-900 text-white px-4 py-1.5 text-[11px]"></div>
+      <div class="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" data-a="menu" aria-label="Abrir menu" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0"><i class="fa-solid fa-bars"></i></button>
+          <div class="min-w-0">
+            <h1 id="titulo" class="text-sm sm:text-base font-extrabold text-slate-900 truncate"></h1>
+            <p id="subtitulo" class="text-[11px] text-slate-500 truncate hidden sm:block"></p>
+          </div>
+        </div>
+        <div id="barra-usuario" class="flex items-center gap-2 sm:gap-3 shrink-0"></div>
+      </div>
+    </header>
+    <div class="flex-1 flex relative">
+      <div id="fundo-menu" data-a="menu" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+      <aside id="lateral" class="fixed lg:sticky lg:top-[5.6rem] lg:h-[calc(100vh-5.6rem)] lg:self-start shrink-0 inset-y-0 left-0 z-50 lg:z-30 w-72 bg-white border-r border-slate-200 flex flex-col justify-between -translate-x-full lg:translate-x-0 transition-transform duration-200"></aside>
+      <div class="flex-1 flex flex-col min-w-0">
+        <main id="conteudo" class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto"></main>
+      </div>
+    </div>
+  </div>
+
+  <div id="modais"></div>
+  <div id="impressao" aria-hidden="true"></div>
+  <noscript>O SisDemandas precisa de JavaScript ativo.</noscript>
+
+  <script src="./js/core/security.js"></script>
+  <script src="./js/core/prazos.js"></script>
+  <script src="./js/core/municipios.js"></script>
+  <script src="./js/core/service.js"></script>
+  <script src="./js/transporte.js"></script>
+  <script src="./js/base.js"></script>
+  <script src="./js/relatorio.js"></script>
+  <script src="./js/telas.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
