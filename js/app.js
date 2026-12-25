@@ -21,6 +21,8 @@
   App.porPrazo = (a, b) => (a.vencimento || '9999').localeCompare(b.vencimento || '9999') || a.pedidoEm.localeCompare(b.pedidoEm);
   App.refsDe = d => d.referencias.map(x => ({ descricao: (por('referencias', x.refId) || {}).descricao || 'Referência', valor: x.valor }));
   App.refsTxt = d => App.refsDe(d).map(x => `${x.descricao}: ${x.valor}`).join('; ');
+  // Recebimento só existe com demandas internas. Desativado o módulo, o status só aparece se ainda houver alguma aguardando
+  App.statusVisiveis = () => Object.fromEntries(Object.entries(SRV.STATUS).filter(([k]) => k !== 'ABERTA' || App.internas() || App.R.demandas.some(d => d.status === 'ABERTA')));
   App.demanda = id => por('demandas', id);
   App.pode = k => Boolean(App.R.permissoes && App.R.permissoes[App.R.eu.perfil][k]);
   App.podeAtuar = d => App.pode('ver_todas') || d.setorId === App.R.eu.setorId || d.responsavelId === App.R.eu.id;
@@ -29,13 +31,13 @@
   App.aReceber = () => App.R.demandas.filter(d => d.status === 'ABERTA' && d.setorId === App.R.eu.setorId);
 
   // ------------------------------------------------------------------ tela de acesso
-  function marcaAcesso(m) {
+  function marcaAcesso(m, internas) {
     aplicarCor(m.cor);
     document.title = m.sistema;
     pintar('acesso-marca', h`<div class="space-y-4">
       <div class="w-16 h-16 rounded-2xl bg-white/15 flex items-center justify-center border border-white/20 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-2xl text-amber-300"></i>`}</div>
       <div><h1 class="text-2xl font-extrabold tracking-tight">${m.sistema}</h1><p class="text-xs text-white/80 mt-1">${m.empresa}</p></div>
-      <div class="pt-4 space-y-2.5">${[['fa-inbox', 'Aviso de recebimento por setor'], ['fa-hourglass-half', 'Datas do pedido, do prazo e da realização'], ['fa-phone-volume', 'Histórico de cobranças por demanda']].map(([i, t]) => h`<div class="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center gap-2.5 text-xs"><i class="fa-solid ${i} text-amber-300 w-4 text-center"></i><span>${t}</span></div>`)}</div>
+      <div class="pt-4 space-y-2.5">${[...(internas ? [['fa-inbox', 'Aviso de recebimento por setor']] : []), ['fa-hourglass-half', 'Datas do pedido, do prazo e da realização'], ['fa-phone-volume', 'Histórico de cobranças por demanda']].map(([i, t]) => h`<div class="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center gap-2.5 text-xs"><i class="fa-solid ${i} text-amber-300 w-4 text-center"></i><span>${t}</span></div>`)}</div>
     </div><div class="pt-6 mt-8 border-t border-white/15 text-[11px] text-white/75 space-y-1">${m.cnpj ? h`<div>CNPJ: ${m.cnpj}</div>` : ''}<div>${m.endereco || 'Acompanhamento de demandas de energia'}</div></div>`);
   }
   function aplicarCor(cor) {
@@ -46,12 +48,15 @@
   }
   const rodape = txt => h`<div class="mt-8 pt-4 border-t border-slate-200"><div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-start gap-2"><i class="fa-solid ${App.T.modo === 'local' ? 'fa-laptop' : 'fa-shield-halved'} text-slate-500 mt-0.5"></i><span>${txt}</span></div></div>`;
   const erro = h`<div data-erro role="alert" class="hidden p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold"></div>`;
+  let geracao = 0; // muda a cada saída: respostas pedidas antes dela são descartadas
   async function telaAcesso(aviso) {
+    geracao++;
     App.R = null; App.fecharModais(); pintar('impressao', '');
+    pintar('acesso-form', ''); // o formulário da entrada anterior não pode reaparecer antes do novo
     $('app').classList.add('hidden'); $('tela-acesso').classList.remove('hidden');
     let p;
     try { p = await App.T.publico(); } catch (e) { return falhaInicial(e); }
-    marcaAcesso(p.marca);
+    marcaAcesso(p.marca, p.internas);
     const modo = App.T.modo === 'local' ? 'Modo local: os dados ficam só neste navegador. Para avisar outros computadores, use o modo servidor (veja o LEIA-ME).' : 'Acesso exclusivo para usuários cadastrados. Esqueceu a senha? Peça ao administrador para redefinir.';
     if (p.configurar) {
       pintar('acesso-form', h`<div><h2 class="text-xl font-extrabold text-slate-900">Primeiro acesso</h2><p class="text-xs text-slate-500 mt-1 mb-6">Crie a conta do administrador. Não há senha padrão no sistema.</p>
@@ -101,11 +106,11 @@
     vistas = new Set(App.R.notificacoes.map(n => n.id));
     $('tela-acesso').classList.add('hidden'); $('app').classList.remove('hidden');
     App.filtros.setor = '';
-    const n = App.aReceber().length;
+    const n = App.internas() ? App.aReceber().length : 0;
     App.ir(n && App.pode('demanda_receber') ? 'recebimento' : 'painel');
     if (n) toast(`${App.plural(n, 'demanda aguarda', 'demandas aguardam')} recebimento no seu setor.`, 'aviso');
   }
-  App.acoes.sair = async () => { try { await App.T.sair(); } catch (e) { /* encerra a tela mesmo sem rede */ } telaAcesso(); };
+  App.acoes.sair = async () => { geracao++; App.R = null; App.fecharModais(); try { await App.T.sair(); } catch (e) { /* encerra a tela mesmo sem rede */ } telaAcesso(); };
   App.tratarSessao = e => {
     if (e.codigo !== 'SESSAO' || !App.R) return false;
     telaAcesso('Sua sessão terminou por inatividade ou alteração da conta. Entre de novo.');
@@ -117,7 +122,8 @@
   ['pointerdown', 'keydown', 'wheel'].forEach(t => document.addEventListener(t, () => { ativo = true; }, { passive: true }));
   /** Busca o retrato. Com redesenhar, repinta a tela atual mesmo sem mudança. */
   App.atualizar = async function (redesenhar) {
-    const r = await App.T.retrato(App.R ? App.R.rev : 0, redesenhar || ativo);
+    const g = geracao, r = await App.T.retrato(App.R ? App.R.rev : 0, redesenhar || ativo);
+    if (g !== geracao) return;
     ativo = false;
     if (!r.igual) {
       App.R = r;
@@ -150,8 +156,8 @@
   }
   async function ciclo() {
     if (App.R && !App.R.trocarSenha) {
-      try { await App.atualizar(false); if (semRede) { semRede = false; faixa(); } } catch (e) {
-        if (!App.tratarSessao(e) && !semRede) { semRede = true; faixa(); }
+      try { await App.atualizar(false); if (App.R && semRede) { semRede = false; faixa(); } } catch (e) {
+        if (App.R && !App.tratarSessao(e) && !semRede) { semRede = true; faixa(); }
       }
     }
     setTimeout(ciclo, App.T.modo === 'local' ? 4000 : 10000);
@@ -192,12 +198,13 @@
     pintar('lateral', h`<div class="p-4 space-y-5 overflow-y-auto min-h-0"><div class="flex items-center gap-3 pb-3 border-b border-slate-100 min-w-0">
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
-      <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => !x[2] || App.pode(x[2])).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.5</span></div>`);
+      <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => (!x[2] || App.pode(x[2])) && (x[0] !== 'recebimento' || App.internas())).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v1.6</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];
   function desenhar(forcado) {
+    if (App.V.tela === 'recebimento' && !App.internas()) App.V = { tela: 'painel', id: null };
     moldura();
     if (!forcado && EDITANDO.includes(App.V.tela)) return;
     if (App.V.tela === 'nova' && App.V.aberta) return;

@@ -936,7 +936,7 @@
       temDemonstracao: db.demandas.some(d => d.demo)
     };
   }
-  const publico = db => ({ configurar: !db.usuarios.length, marca: db.config.marca });
+  const publico = db => ({ configurar: !db.usuarios.length, marca: db.config.marca, internas: db.config.modulos.demandasInternas });
 
   // ---------------------------------------------------------------- arquivos
   const TAM_MAX = 20 * 1024 * 1024;
