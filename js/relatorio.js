@@ -139,7 +139,7 @@
         ${cp('Tipo', 'tipo', { opcoes: [op('', 'Todos', F.tipo), ...App.tiposVisiveis().map(t => op(t.id, t.nome, F.tipo))], id: 'r-tipo' })}
         ${cp(at || re ? 'Setor' : 'Setor do usuário', 'setor', { opcoes: [op('', 'Todos', F.setor), ...R.setores.map(t => op(t.id, t.nome, F.setor))], id: 'r-setor' })}
         ${cp(at || re ? 'Responsável' : 'Usuário', 'resp', { opcoes: [op('', 'Todos', F.resp), op('-', 'Sem responsável', F.resp), ...us.map(t => op(t.id, t.nome, F.resp))], id: 'r-resp' })}
-        ${cp('Outras referências', 'uc', { valor: F.uc, dica: 'Descrição ou valor', id: 'r-uc' })}
+        ${cp('Referências', 'uc', { valor: F.uc, dica: 'Descrição ou valor', id: 'r-uc' })}
         ${at || re ? cp('Agrupar por', 'grupo', { opcoes: ops(grupos(), F.grupo), id: 'r-grupo' }) : ''}
         ${at ? marca('cobranca', 'r-cob', 'Incluir texto da última cobrança') : re ? '' : marca('detalhe', 'r-det', 'Listar as demandas de cada usuário')}
       </div><div class="flex flex-wrap justify-end gap-2 pt-4 border-t border-slate-100">
@@ -197,7 +197,7 @@
   };
   App.acoes.limparRel = () => { guardados[rel] = null; App.telas.relatorio(); };
   App.acoes.csvRel = () => {
-    const base = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Regional', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Outras referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)'];
+    const base = ['Código', 'Tipo', 'Descrição', 'Natureza', 'Regional', 'Município', 'Pasta', 'Setor', 'Responsável', 'Protocolo', 'Referências', 'Data do pedido', 'Prazo informado', 'Data da realização', 'Encerrada em', 'Atraso (dias corridos)', 'Atraso (dias úteis)'];
     const dt = x => (x ? br(x) : '');
     const comuns = ({ d, s }) => [d.codigo, App.nomeTipo(d.tipoId), d.descricao, NAT[d.natureza], App.regional(d), App.nomeMunicipio(d.municipioId), App.nomePasta(d.pastaId), App.nomeSetor(d.setorId), d.responsavelId ? App.nomeUsuario(d.responsavelId) : '', d.protocolo, ucsTxt(d), br(d.pedidoEm), dt(d.vencimento), dt(d.realizadaEm), d.encerradaEm ? App.dataHora(d.encerradaEm) : '', s.atraso, s.atrasoUteis];
     let cab, ls;

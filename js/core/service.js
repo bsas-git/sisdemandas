@@ -540,10 +540,12 @@
     exigirAtuarOuCriador(c, d, 'demanda_editar');
     exigirAberta(d);
     if (Number(p.versao) !== d.versao) falha('Outra pessoa alterou esta demanda enquanto você editava. Abra de novo para ver a versão atual.', 'CONFLITO', 409);
+    // Município e pasta não mudam depois do cadastro; só podem ser preenchidos em demandas antigas que vieram sem eles
+    [['municipioId', 'O município'], ['pastaId', 'A pasta']].forEach(([k, nome]) => { if (d[k] && p[k] !== d[k]) falha(`${nome} não pode mudar depois que a demanda é criada.`); });
     const campos = camposDemanda(c, p, d);
     if (campos.responsavelId !== d.responsavelId) validarResponsavel(c, campos.responsavelId, d.setorId);
     if (campos.natureza === 'INTERNA' && d.status === 'AGUARDANDO') falha('Registre a resposta da concessionária antes de mudar para interna.');
-    const nomes = { descricao: 'descrição', natureza: 'natureza', tipoId: 'tipo', municipioId: 'município', pastaId: 'pasta', protocolo: 'protocolo', referencias: 'outras referências', responsavelId: 'responsável' };
+    const nomes = { descricao: 'descrição', natureza: 'natureza', tipoId: 'tipo', municipioId: 'município', pastaId: 'pasta', protocolo: 'protocolo', referencias: 'referências', responsavelId: 'responsável' };
     const mudou = Object.keys(campos).filter(k => JSON.stringify(campos[k]) !== JSON.stringify(d[k]));
     if (!mudou.length) return { id: d.id };
     const antes = { ...d };
