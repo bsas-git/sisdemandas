@@ -346,7 +346,7 @@ test('migração da 1.9: tira internas de exemplo, aplica ativos e preserva o qu
   assert.deepEqual([a.demandas.map(d => d.id), a.vinculos.length, a.notificacoes.filter(n => n.demandaId === int).length, a.config.modulos.demandasInternas], [[ext], 0, 0, false]);
   assert.deepEqual([mac.ativo, a.municipios.filter(m => !m.ativo).length, a.motivos.length, a.demandas[0].motivoId], [true, 18, 3, '']); S.validarBase(a);
   const b = antiga(db); S.migrar(b); assert.equal(b.demandas.length, 2); assert.equal(b.config.modulos.demandasInternas, true); // interna real: módulo não muda
-  assert.equal(S.validarBase(antiga(db)).versaoBase, 9);
+  assert.equal(S.validarBase(antiga(db)).versaoBase, 10);
 });
 test('desempenho por usuário: dono da demanda, período, pontualidade e pendentes de hoje', async () => {
   const { motivo, db, como, adm, eng, tis, dem, tipo } = await cena(), cal = P.calendario(db.feriados);
@@ -363,7 +363,7 @@ test('permissão de desempenho: administradores e gestores, inclusive em bases d
   const { db } = await cena(), quem = b => Object.keys(b.permissoes).filter(k => b.permissoes[k].desempenho);
   assert.deepEqual(quem(db), ['administrador', 'gestor']);
   const a = JSON.parse(JSON.stringify(db)); a.versaoBase = 8; Object.values(a.permissoes).forEach(p => delete p.desempenho);
-  assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 9);
+  assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 10);
 });
 test('município e pasta não mudam depois de criada; demanda antiga vazia pode ser completada', async () => {
   const { db, como, adm, dem, pega } = await cena(), { id } = await como(adm, 'criarDemanda', dem()), d = pega(id);
@@ -371,4 +371,22 @@ test('município e pasta não mudam depois de criada; demanda antiga vazia pode 
   await rec(muda({ municipioId: outro }), /município não pode mudar/); await rec(muda({ pastaId: db.pastas[1].id }), /pasta não pode mudar/);
   await muda({ descricao: 'Outra' }); assert.equal(d.descricao, 'Outra');
   d.municipioId = ''; await muda({ municipioId: outro }); assert.equal(d.municipioId, outro); await rec(muda({}), /município não pode mudar/);
+});
+test('CNPJ do município: em branco no início, validado, único e preservado na importação', async () => {
+  const { db, como, adm } = await cena(), m = n => db.municipios.find(x => x.nome === n), salva = (n, cnpj) => como(adm, 'salvarMunicipio', { ...m(n), cnpj });
+  assert.ok(db.municipios.every(x => x.cnpj === ''));
+  await rec(salva('PILAR', '11.222.333/0001-80'), /inválido/); await rec(salva('PILAR', '00000000000000'), /inválido/);
+  await salva('PILAR', '11.222.333/0001-81'); assert.equal(m('PILAR').cnpj, '11222333000181'); assert.equal(S.formatarCnpj(m('PILAR').cnpj), '11.222.333/0001-81');
+  await rec(salva('PENEDO', '11222333000181'), /já é usado por PILAR/);
+  await salva('PENEDO', '12.abc.345/01de-35'); assert.equal(m('PENEDO').cnpj, '12ABC34501DE35'); // exemplo alfanumérico da Receita
+  await como(adm, 'importarMunicipios', { linhas: [{ parceiro: '1', municipio: 'PILAR', ativo: 'SIM', regional: 'LESTE' }] }); assert.equal(m('PILAR').cnpj, '11222333000181');
+  await salva('PILAR', ''); assert.equal(m('PILAR').cnpj, '');
+});
+test('migração da 2.2: exemplos saem de municípios inativos; demandas reais não mudam', async () => {
+  const { db, como, adm, dem } = await cena(), n = id => db.municipios.find(m => m.id === id).nome, id = x => db.municipios.find(m => m.nome === x).id;
+  for (let i = 0; i < 4; i++) await como(adm, 'criarDemanda', dem());
+  ['MACEIÓ', 'ARAPIRACA', 'CORURIPE', 'MACEIÓ'].forEach((x, i) => { db.demandas[i].municipioId = id(x); db.demandas[i].demo = i < 3; });
+  db.municipios.forEach(m => delete m.cnpj); db.versaoBase = 9; assert.equal(S.migrar(db), true);
+  const r = db.demandas.map(d => n(d.municipioId)); assert.deepEqual([r[0], r[1], r[3]], ['PALMEIRA DOS ÍNDIOS', 'DELMIRO GOUVEIA', 'MACEIÓ']);
+  assert.ok(db.municipios.find(m => m.nome === r[2]).ativo); assert.ok(db.municipios.every(m => m.cnpj === '')); S.validarBase(db);
 });
