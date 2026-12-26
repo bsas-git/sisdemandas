@@ -134,6 +134,8 @@
     if (g !== geracao) return;
     ativo = false;
     if (!r.igual) {
+      // Cadastros sempre em ordem alfabética, nas tabelas e nos dropdowns
+      ['usuarios', 'setores', 'municipios', 'pastas', 'tipos', 'motivos', 'referencias', 'feriados'].forEach(l => { if (r[l]) r[l].sort((a, b) => (a.nome || a.descricao).localeCompare(b.nome || b.descricao, 'pt-BR')); });
       App.R = r;
       if (r.trocarSenha) return;
       App.cal = PRZ.calendario(r.feriados);
@@ -207,7 +209,7 @@
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
       <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => (!x[2] || App.pode(x[2])) && (x[0] !== 'recebimento' || App.internas())).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v2.2</span></div>`);
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v2.3</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];
@@ -242,7 +244,7 @@
       corpo: h`<div class="flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" data-m="som" ${som ? h`checked` : ''} /> Tocar som quando chegar demanda no setor</label>
         <div class="flex gap-2">${window.Notification && window.isSecureContext && Notification.permission === 'default' ? h`<button type="button" data-a="permitirAviso" class="${C.sec}">Ativar avisos do navegador</button>` : ''}
         ${ns.some(n => !n.lidaEm) ? h`<button type="button" data-a="lerTudo" class="${C.sec}">Marcar tudo como lido</button>` : ''}</div></div>
-        <div class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto -mx-2">${ns.length ? ns.map(n => h`<button type="button" data-a="abrir" data-id="${n.demandaId}" class="w-full text-left flex gap-3 p-2.5 rounded-lg hover:bg-slate-50 ${n.lidaEm ? 'text-slate-500' : 'text-slate-900 font-semibold'}"><i class="fa-solid ${IC[n.tipo] || 'fa-circle-info'} ${n.tipo === 'ATRASO' ? 'text-rose-600' : 'text-brand'} mt-0.5 w-4 text-center"></i><span class="text-xs">${n.texto}<span class="block text-[11px] text-slate-500 font-normal mt-0.5">${(App.demanda(n.demandaId) || {}).codigo || ''} · ${App.dataHora(n.em)}${n.lidaEm ? '' : ' · não lido'}</span></span></button>`) : h`<p class="p-6 text-center text-xs text-slate-500">Nenhum aviso.</p>`}</div>`
+        <div class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto -mx-2">${ns.length ? ns.map(n => h`<button type="button" data-a="abrir" data-id="${n.demandaId}" class="w-full text-left flex gap-3 p-2.5 rounded-lg hover:bg-slate-50 ${n.lidaEm ? 'text-slate-500' : 'text-slate-900 font-semibold'}"><i class="fa-solid ${IC[n.tipo] || 'fa-circle-info'} ${n.tipo === 'ATRASO' ? 'text-rose-600' : 'text-brand'} mt-0.5 w-6 shrink-0 text-xs text-center"></i><span class="text-xs">${n.texto}<span class="block text-[11px] text-slate-500 font-normal mt-0.5">${(App.demanda(n.demandaId) || {}).codigo || ''} · ${App.dataHora(n.em)}${n.lidaEm ? '' : ' · não lido'}</span></span></button>`) : h`<p class="p-6 text-center text-xs text-slate-500">Nenhum aviso.</p>`}</div>`
     });
   };
   App.mudancas.som = el => { try { localStorage.setItem('sisdemandas_som', el.checked ? 'sim' : 'nao'); } catch (e) { /* sem gravação */ } };

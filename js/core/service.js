@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 9;
+  const VERSAO_BASE = 10;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -126,7 +126,7 @@
     for (let n = 1; n < 1000; n++) cs.push(j[0] + n);
     return cs.find(s => s.length >= 2 && !usada(s));
   }
-  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla, regional, ativo], i) => ({ id: idFixo('aa01', i), parceiro: '', nome, sigla, ativo: ativo === 1, regional }));
+  const municipiosIniciais = () => MUNICIPIOS.map(([nome, sigla, regional, ativo], i) => ({ id: idFixo('aa01', i), parceiro: '', cnpj: '', nome, sigla, ativo: ativo === 1, regional }));
   const pastasIniciais = () => [['Saúde', 'SAU'], ['Educação', 'EDU'], ['Administração', 'ADM'], ['Assistência Social', 'ASS'], ['Infraestrutura', 'INF']].map(([nome, sigla], i) => ({ id: idFixo('bb01', i), nome, sigla, ativo: true }));
 
   // Catálogo do que pode ser informado em cada demanda; o valor é digitado na própria demanda
@@ -141,7 +141,7 @@
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4, 5, 6, 7, 8].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
@@ -149,9 +149,22 @@
     if (db.versaoBase === 5) migrarV5(db);
     if (db.versaoBase === 6) migrarV6(db);
     if (db.versaoBase === 7) migrarV7(db);
-    migrarV8(db);
+    if (db.versaoBase === 8) migrarV8(db);
+    migrarV9(db);
     db.rev++;
     return true;
+  }
+  // 2.2 → 2.3: município ganha CNPJ; demandas de exemplo em município inativo passam para um ativo
+  function migrarV9(db) {
+    db.municipios.forEach(m => { m.cnpj = m.cnpj || ''; });
+    const troca = { MACEIO: 'PALMEIRA DOS ÍNDIOS', ARAPIRACA: 'DELMIRO GOUVEIA' }, ativos = db.municipios.filter(m => m.ativo);
+    db.demandas.filter(d => d.demo).forEach(d => {
+      const m = db.municipios.find(x => x.id === d.municipioId);
+      if (!m || m.ativo || !ativos.length) return;
+      const alvo = troca[semAcento(m.nome).toUpperCase()];
+      d.municipioId = (ativos.find(x => x.nome === alvo) || ativos[0]).id;
+    });
+    db.versaoBase = 10;
   }
   // 2.0 → 2.1: relatório de desempenho, liberado para administradores e gestores
   function migrarV8(db) {
@@ -848,15 +861,28 @@
     auditar(c, 'Pasta salva', reg.nome);
     return {};
   }
-  // Colunas da planilha MUN (Parceiro, Município, Ativo, Regional), mais a sigla usada em {MUN}
+  /** Devolve o CNPJ só com letras e números, ou null se for inválido. Aceita o formato alfanumérico, em vigor desde julho de 2026. */
+  function limparCnpj(v) {
+    const c = String(v || '').toUpperCase().replace(/[.\/\s-]/g, '');
+    if (!c) return '';
+    if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(.)\1+$/.test(c)) return null;
+    const dv = n => { let s = 0, p = 2; for (let i = n - 1; i >= 0; i--) { s += (c.charCodeAt(i) - 48) * p; p = p === 9 ? 2 : p + 1; } return s % 11 < 2 ? 0 : 11 - (s % 11); };
+    return dv(12) === +c[12] && dv(13) === +c[13] ? c : null;
+  }
+  const formatarCnpj = c => (c ? c.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5') : '');
+  // CNPJ e colunas da planilha MUN (Parceiro, Município, Ativo, Regional), mais a sigla usada em {MUN}
   function dadosMunicipio(c, p, atual) {
     const parceiro = texto(p.parceiro, 'Parceiro', 20);
     if (!/^\d*$/.test(parceiro)) falha('O parceiro aceita só números.');
-    const reg = { parceiro, nome: texto(p.nome, 'Município', 80, true).toUpperCase(), ativo: p.ativo === true || p.ativo === 'true', regional: texto(p.regional, 'Regional', 40).toUpperCase() };
+    const cnpj = limparCnpj(texto(p.cnpj, 'CNPJ', 30));
+    if (cnpj === null) falha('CNPJ inválido. Confira os números ou deixe em branco.');
+    const reg = { parceiro, cnpj, nome: texto(p.nome, 'Município', 80, true).toUpperCase(), ativo: p.ativo === true || p.ativo === 'true', regional: texto(p.regional, 'Regional', 40).toUpperCase() };
     const outros = c.db.municipios.filter(m => m !== atual);
     if (outros.some(m => chaveMunicipio(m.nome) === chaveMunicipio(reg.nome))) falha(`O município ${reg.nome} já está no cadastro.`);
     const dono = parceiro && outros.find(m => m.parceiro === parceiro);
     if (dono) falha(`O parceiro ${parceiro} já é usado por ${dono.nome}.`);
+    const donoCnpj = cnpj && outros.find(m => m.cnpj === cnpj);
+    if (donoCnpj) falha(`O CNPJ ${formatarCnpj(cnpj)} já é usado por ${donoCnpj.nome}.`);
     let sigla = texto(p.sigla, 'Sigla', 6).toUpperCase();
     if (sigla && !/^[A-Z0-9]+$/.test(sigla)) falha('A sigla aceita só letras sem acento e números.');
     if (sigla && outros.some(m => m.sigla === sigla)) falha(`A sigla ${sigla} já é usada por ${outros.find(m => m.sigla === sigla).nome}.`);
@@ -886,7 +912,7 @@
       if (!/^\d*$/.test(parceiro)) erro(i, `o parceiro de ${nome} deve ter só números.`);
       if (!['sim', 's', 'nao', 'n'].includes(at)) erro(i, `a coluna ATIVO de ${nome} deve ser SIM ou NÃO.`);
       const dados = { parceiro, regional, ativo: at[0] === 's' }, m = copia.find(x => chaveMunicipio(x.nome) === k);
-      if (m) { Object.assign(m, dados); atualizados++; } else { copia.push({ id: uid(), nome: nome.toUpperCase(), sigla: siglaLivre(copia, nome), ...dados }); novos++; }
+      if (m) { Object.assign(m, dados); atualizados++; } else { copia.push({ id: uid(), cnpj: '', nome: nome.toUpperCase(), sigla: siglaLivre(copia, nome), ...dados }); novos++; }
     });
     const cods = copia.filter(m => m.parceiro).map(m => m.parceiro), rep = cods.find((x, i) => cods.indexOf(x) !== i);
     if (rep) falha(`O parceiro ${rep} ficaria repetido em ${copia.filter(m => m.parceiro === rep).map(m => m.nome).join(' e ')}.`);
@@ -1011,7 +1037,7 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4, 5, 6, 7, 8].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    if (b && [1, 2, 3, 4, 5, 6, 7, 8, 9].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
     const listas = ['municipios', 'pastas', 'referencias', 'motivos', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));
@@ -1219,5 +1245,5 @@
     nova({ tipo: 'Ligação nova', ha: 14, desc: 'Ligação provisória para obra na praça.', de: paula, para: 'DIP', resp: paula, ucs: [u2], st: 'CONCLUIDA', mot: 'Negado (Débito)', fim: 9, res: 'A concessionária apontou débito em aberto na unidade.' });
   }
 
-  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, migrar, ENCERRADA, TIPOS_ARQ, TETO_ANEXO_MB, limiteAnexo, baseInicial, desempenho, donoDe, realizada, noPeriodo, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
+  return { Erro, PERFIS, PERMISSOES, STATUS, CANAIS, VINCULOS, REINICIOS, MARCADORES, validarModelo, montarCodigo, chaveMunicipio, formatarCnpj, migrar, ENCERRADA, TIPOS_ARQ, TETO_ANEXO_MB, limiteAnexo, baseInicial, desempenho, donoDe, realizada, noPeriodo, exec, retrato, publico, pode, podeVer, podeAtuar, rotinaDiaria, registrarArquivo, acharArquivo, idsArquivos, limparPendentes, validarBase, semAcento };
 });

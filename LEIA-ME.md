@@ -1,4 +1,4 @@
-# SisDemandas 2.2
+# SisDemandas 2.3
 
 Acompanhamento de demandas junto à concessionária de energia, com o visual do SisDiárias.
 
@@ -26,7 +26,7 @@ O servidor normal não oferece essa opção. Ao remover os dados de demonstraç�
 
 ## Atualizar de versões anteriores
 
-Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 2.2 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
+Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 2.3 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
 
 - Vindo da 1.9 ou anterior: os 19 municípios marcados com NÃO na planilha ficam inativos, menos os que já têm parceiro preenchido. As demandas internas de exemplo são excluídas. O módulo de demandas internas é desativado, a menos que exista alguma interna real. Demandas já encerradas ficam sem motivo.
 - As UCs e demais referências vinculadas a demandas viram linhas de "Referências", com número e identificação no valor; a demanda contratada e a solicitada viram linhas próprias. Ficam só na base antiga: referências sem nenhuma demanda e os campos endereço, classe, subgrupo, modalidade, tensão, medidor, situação, data da solicitação, observação e histórico de alterações.
@@ -37,7 +37,7 @@ Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos
 ## Regras que o sistema aplica
 
 - **Nomenclatura:** definida em Configurações → Nomenclatura, com os marcadores `{SEQ}`, `{ANO}`, `{AA}`, `{MES}`, `{MUN}`, `{PASTA}`, `{SETOR}` e `{NAT}`. Vale para as próximas demandas; o código não muda depois do cadastro. A sequência é única para todos os municípios e pastas.
-- **Municípios:** têm parceiro, município, ativo e regional. A regional e o ativo já vêm cadastrados; Jacuípe vem ativo e sem regional. O parceiro vem vazio. Em Cadastros Base → Municípios, "Importar planilha" lê um .xlsx com as colunas PARCEIRO, MUNICIPIO, ATIVO (SIM ou NÃO) e REGIONAL, na aba MUN ou na primeira. Quem não está na planilha não muda. Uma linha inválida cancela a importação inteira.
+- **Municípios:** têm parceiro, município, CNPJ, ativo e regional. O CNPJ é opcional, vem em branco e tem os dígitos conferidos; a importação da planilha não mexe nele. A regional e o ativo já vêm cadastrados; Jacuípe vem ativo e sem regional. O parceiro vem vazio. Em Cadastros Base → Municípios, "Importar planilha" lê um .xlsx com as colunas PARCEIRO, MUNICIPIO, ATIVO (SIM ou NÃO) e REGIONAL, na aba MUN ou na primeira. Quem não está na planilha não muda. Uma linha inválida cancela a importação inteira.
 - **Município e pasta:** não mudam depois que a demanda é criada. A exceção são demandas antigas sem um deles, que podem ser completadas uma vez.
 - **Referências:** cada demanda aceita várias linhas, com a referência (dropdown) e o valor (texto livre). O cadastro da referência tem só descrição e ativo, em Cadastros Base → Referências. Inativa sai do dropdown, mas continua nas demandas que já a usam.
 - **Demandas internas:** módulo que vem desativado; ative em Configurações → Módulos. Com ele desativado, não há novas internas nem associações na tela, e o Recebimento no Setor sai do menu e do painel. As internas existentes continuam e ainda podem ser recebidas pela lista de demandas.
