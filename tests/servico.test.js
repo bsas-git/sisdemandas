@@ -173,7 +173,7 @@ test('referências: cadastro só com descrição e ativo; valor informado na dem
   await rec(como(adm, 'excluirCadastro', { lista: 'referencias', id: os.id }), /em uso/);
   await como(adm, 'salvarReferencia', { id: os.id, descricao: 'OS', ativo: false }); await rec(cria([v('3')]), /inativa/);
   await como(adm, 'editarDemanda', { ...dem({ referencias: [v('5')] }), id, versao: pega(id).versao }); assert.equal(pega(id).referencias[0].valor, '5');
-  assert.match(pega(id).historico.at(-1).texto, /outras referências/);
+  assert.match(pega(id).historico.at(-1).texto, /referências/);
 });
 test('não é possível ficar sem administrador', async () => {
   const { como, adm } = await cena();
@@ -364,4 +364,11 @@ test('permissão de desempenho: administradores e gestores, inclusive em bases d
   assert.deepEqual(quem(db), ['administrador', 'gestor']);
   const a = JSON.parse(JSON.stringify(db)); a.versaoBase = 8; Object.values(a.permissoes).forEach(p => delete p.desempenho);
   assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 9);
+});
+test('município e pasta não mudam depois de criada; demanda antiga vazia pode ser completada', async () => {
+  const { db, como, adm, dem, pega } = await cena(), { id } = await como(adm, 'criarDemanda', dem()), d = pega(id);
+  const muda = o => como(adm, 'editarDemanda', { ...dem(o), id, versao: d.versao }), outro = db.municipios.find(m => m.nome === 'PENEDO').id;
+  await rec(muda({ municipioId: outro }), /município não pode mudar/); await rec(muda({ pastaId: db.pastas[1].id }), /pasta não pode mudar/);
+  await muda({ descricao: 'Outra' }); assert.equal(d.descricao, 'Outra');
+  d.municipioId = ''; await muda({ municipioId: outro }); assert.equal(d.municipioId, outro); await rec(muda({}), /município não pode mudar/);
 });

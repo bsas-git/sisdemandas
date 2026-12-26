@@ -10,6 +10,8 @@ body { font-family: Inter, Arial, sans-serif; background-color: #f1f5f9; color: 
 .hover\:bg-brand-dark:hover { background-color: var(--brand-primary-hover) !important; }
 .text-brand { color: var(--brand-primary) !important; }
 .hover\:text-brand:hover { color: var(--brand-primary) !important; }
+/* Cobrança: emoji do sistema no lugar do ícone da fonte */
+.ic-cobranca::before { content: "\1F5EF\FE0F"; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; font-weight: 400; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: #f1f5f9; }
