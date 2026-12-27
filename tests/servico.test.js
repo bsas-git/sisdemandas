@@ -127,15 +127,15 @@ test('externa fica no setor de quem cadastra, sem destino, associação nem enca
 test('encerrar bloqueia a demanda; reabrir exige a senha de quem reabre', async () => {
   const { motivo, como, adm, eng, dem, tipo, pega, amb } = await cena();
   const { id } = await como(adm, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id, pedidoEm: '2026-12-01', vencimento: '2026-12-10' }));
-  await rec(como(adm, 'encerrar', { id, motivoId: motivo, realizadaEm: '' }), /realização/);
-  await como(adm, 'encerrar', { id, motivoId: motivo, realizadaEm: '2026-12-12' });
+  await rec(como(adm, 'encerrar', { id, atendida: 'SIM', realizadaEm: '' }), /realização/);
+  await como(adm, 'encerrar', { id, atendida: 'SIM', realizadaEm: '2026-12-12' });
   assert.equal(pega(id).status, 'CONCLUIDA'); assert.match(pega(id).historico.at(-1).texto, /2 dia\(s\) de atraso/);
   for (const [m, p] of [['acompanhar', { tipo: 'OBSERVACAO', texto: 'x' }], ['alterarDatas', { pedidoEm: '2026-12-01' }], ['anexar', {}], ['cancelar', { motivo: 'x' }], ['editarDemanda', {}]]) await rec(como(adm, m, { id, ...p }), /encerrada/);
   await rec(como(adm, 'reabrir', { id, motivo: 'x' }), /senha não confere/); await rec(como(adm, 'reabrir', { id, motivo: 'x', senha: eng._s }), /senha não confere/);
   await rec(como(adm, 'reabrir', { id, senha: SENHA }), /Motivo/); assert.equal(pega(id).status, 'CONCLUIDA');
   await como(adm, 'reabrir', { id, motivo: 'Refazer', senha: SENHA });
   assert.deepEqual([pega(id).status, pega(id).realizadaEm, pega(id).encerradaEm], ['ANDAMENTO', '', '']);
-  await como(adm, 'encerrar', { id, motivoId: motivo, realizadaEm: '2026-12-12' });
+  await como(adm, 'encerrar', { id, atendida: 'SIM', realizadaEm: '2026-12-12' });
   for (let i = 0; i < 5; i++) await rec(como(adm, 'reabrir', { id, motivo: 'x', senha: 'errada' }), /não confere/);
   await rec(como(adm, 'reabrir', { id, motivo: 'x', senha: SENHA }), /BLOQUEADO/); amb.t += 31000;
   await como(adm, 'reabrir', { id, motivo: 'x', senha: SENHA });
@@ -150,7 +150,7 @@ test('associações: inverso, duplicidade, ciclo e bloqueio de conclusão', asyn
   await rec(como(adm, 'associar', { id: a, outraId: x, tipo: 'DEPENDE', inverso: true }), /ciclo/);
   await rec(como(adm, 'associar', { id: a, outraId: a, tipo: 'RELACIONADA' }), /ela mesma/);
   await como(eng, 'confirmarRecebimento', { id: a });
-  const fim = { id: a, motivoId: motivo, realizadaEm: '2026-12-23', resultado: 'ok' };
+  const fim = { id: a, atendida: 'SIM', realizadaEm: '2026-12-23', resultado: 'ok' };
   await rec(como(eng, 'encerrar', fim), /DEPENDENCIA/); assert.equal(pega(a).status, 'ANDAMENTO');
   await como(eng, 'encerrar', { ...fim, forcar: true }); assert.match(pega(a).historico.at(-1).texto, /em aberto/);
   await como(adm, 'desassociar', { id: db.vinculos[0].id }); assert.equal(db.vinculos.length, 1);
@@ -273,7 +273,7 @@ test('módulo de internas: bloqueia novas e preserva as existentes', async () =>
   const ext = (await como(adm, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id }))).id;
   await rec(como(adm, 'editarDemanda', { ...dem(), id: ext, versao: pega(ext).versao }), /desativado/);
   await como(adm, 'editarDemanda', { ...dem({ descricao: 'Outra' }), id, versao: pega(id).versao });
-  await como(eng, 'confirmarRecebimento', { id }); await como(eng, 'encerrar', { id, motivoId: motivo, realizadaEm: '2026-12-23', resultado: 'ok' });
+  await como(eng, 'confirmarRecebimento', { id }); await como(eng, 'encerrar', { id, atendida: 'SIM', realizadaEm: '2026-12-23', resultado: 'ok' });
   await como(adm, 'salvarConfig', { sistema: 'S', empresa: 'E', concessionaria: 'C', cor: '#1d4ed8', diasAviso: 5, prorrogarCorridos: false });
   assert.equal(db.config.modulos.demandasInternas, false); assert.ok(db.config.nomenclatura.modelo);
   await como(adm, 'salvarModulos', { demandasInternas: true }); await como(adm, 'criarDemanda', dem());
@@ -305,7 +305,7 @@ test('demonstração carrega coerente e sai por inteiro', async () => {
 test('motivos de encerramento: iniciais, obrigatório ao encerrar, editáveis e protegidos', async () => {
   const { db, como, adm, eng, dem, tipo, pega } = await cena();
   assert.deepEqual(db.motivos.map(m => m.descricao), ['Atendido', 'Negado (Débito)', 'Deficiência Técnica']);
-  const { id } = await como(adm, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id })), fim = { id, realizadaEm: '2026-12-23' };
+  const { id } = await como(adm, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id })), fim = { id, atendida: 'NAO' };
   await rec(como(adm, 'encerrar', fim), /motivo do encerramento/); await rec(como(adm, 'encerrar', { ...fim, motivoId: 'zz' }), /não encontrado/);
   await rec(como(eng, 'salvarMotivo', { descricao: 'Desistência', ativo: true }), /PERMISSAO/); await rec(como(adm, 'salvarMotivo', { descricao: 'negado (debito)', ativo: true }), /Já existe/);
   await como(adm, 'salvarMotivo', { descricao: 'Desistência', ativo: true }); const m = db.motivos.at(-1);
@@ -315,9 +315,30 @@ test('motivos de encerramento: iniciais, obrigatório ao encerrar, editáveis e 
   await como(adm, 'salvarMotivo', { id: m.id, descricao: 'Desistência do cliente', ativo: false });
   await como(adm, 'reabrir', { id, motivo: 'x', senha: SENHA }); assert.equal(pega(id).motivoId, '');
   await rec(como(adm, 'encerrar', { ...fim, motivoId: m.id }), /inativo/);
-  for (const x of db.motivos.slice(1, 3)) await como(adm, 'excluirCadastro', { lista: 'motivos', id: x.id });
-  await rec(como(adm, 'excluirCadastro', { lista: 'motivos', id: db.motivos[0].id }), /ao menos um motivo/);
-  await rec(como(adm, 'salvarMotivo', { id: db.motivos[0].id, descricao: 'Atendido', ativo: false }), /ao menos um motivo/);
+  await como(adm, 'excluirCadastro', { lista: 'motivos', id: db.motivos[1].id });
+  const ult = db.motivos[1]; assert.equal(ult.descricao, 'Deficiência Técnica');
+  await rec(como(adm, 'excluirCadastro', { lista: 'motivos', id: ult.id }), /ao menos um motivo/);
+  await rec(como(adm, 'salvarMotivo', { id: ult.id, descricao: 'Deficiência Técnica', ativo: false }), /ao menos um motivo/);
+  await rec(como(adm, 'excluirCadastro', { lista: 'motivos', id: db.motivos[0].id }), /não pode ser alterado/);
+  await rec(como(adm, 'salvarMotivo', { id: db.motivos[0].id, descricao: 'Outro', ativo: true }), /não pode ser alterado/);
+});
+test('encerrar: "Demanda atendida?" define os dados pedidos', async () => {
+  const { db, como, adm, dem, tipo, pega } = await cena(), nova = async () => (await como(adm, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id, pedidoEm: '2026-12-01', vencimento: '2026-12-10' }))).id;
+  const a = await nova(), b = await nova(), [sim, negado] = db.motivos, hoje = P.hojeISO(AGORA);
+  await rec(como(adm, 'encerrar', { id: a, realizadaEm: '2026-12-12' }), /foi atendida/);
+  await rec(como(adm, 'encerrar', { id: a, atendida: 'SIM' }), /realização/);
+  await como(adm, 'encerrar', { id: a, atendida: 'SIM', realizadaEm: '2026-12-12', motivoId: negado.id }); // o motivo enviado é ignorado
+  assert.deepEqual([pega(a).motivoId, pega(a).realizadaEm], [sim.id, '2026-12-12']); assert.match(pega(a).historico.at(-1).texto, /como atendida\. Data da realização: 12\/12\/2026, com 2 dia/);
+  await rec(como(adm, 'encerrar', { id: b, atendida: 'NAO', motivoId: sim.id }), /só para demanda atendida/);
+  await como(adm, 'encerrar', { id: b, atendida: 'NAO', motivoId: negado.id, realizadaEm: '2026-12-02', resultado: 'Débito' }); // a data enviada é ignorada
+  assert.deepEqual([pega(b).motivoId, pega(b).realizadaEm, pega(b).resultado], [negado.id, hoje, 'Débito']); assert.match(pega(b).historico.at(-1).texto, /não atendida\. Motivo: Negado/);
+  await como(adm, 'reabrir', { id: b, motivo: 'x', senha: SENHA }); assert.equal(pega(b).realizadaEm, ''); assert.doesNotMatch(pega(b).historico.at(-1).texto, /realização/);
+});
+test('base da 2.3: "Atendido" vira o motivo fixo, ou é criado se tiver sido excluído', async () => {
+  const { db } = await cena(), v10 = f => { const b = JSON.parse(JSON.stringify(db)); b.versaoBase = 10; b.motivos.forEach(m => delete m.atendida); f(b); return b; };
+  const x = v10(b => { b.motivos[0].ativo = false; }); assert.equal(S.migrar(x), true);
+  assert.deepEqual(x.motivos.map(m => [m.descricao, m.ativo, m.atendida]), [['Atendido', true, true], ['Negado (Débito)', true, false], ['Deficiência Técnica', true, false]]);
+  const y = S.validarBase(v10(b => { b.motivos.shift(); })); assert.deepEqual(y.motivos.map(m => m.atendida), [true, false, false]);
 });
 test('anexos: tamanho e tipos definidos em Configurações', async () => {
   const { db, como, adm, eng } = await cena(), em = new Date(AGORA).toISOString(), envia = (n, b) => S.registrarArquivo(db, adm, n, b, em);
@@ -346,11 +367,11 @@ test('migração da 1.9: tira internas de exemplo, aplica ativos e preserva o qu
   assert.deepEqual([a.demandas.map(d => d.id), a.vinculos.length, a.notificacoes.filter(n => n.demandaId === int).length, a.config.modulos.demandasInternas], [[ext], 0, 0, false]);
   assert.deepEqual([mac.ativo, a.municipios.filter(m => !m.ativo).length, a.motivos.length, a.demandas[0].motivoId], [true, 18, 3, '']); S.validarBase(a);
   const b = antiga(db); S.migrar(b); assert.equal(b.demandas.length, 2); assert.equal(b.config.modulos.demandasInternas, true); // interna real: módulo não muda
-  assert.equal(S.validarBase(antiga(db)).versaoBase, 10);
+  assert.equal(S.validarBase(antiga(db)).versaoBase, 11);
 });
 test('desempenho por usuário: dono da demanda, período, pontualidade e pendentes de hoje', async () => {
   const { motivo, db, como, adm, eng, tis, dem, tipo } = await cena(), cal = P.calendario(db.feriados);
-  const ext = async (u, o, fim) => { const { id } = await como(u, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id, pedidoEm: '2026-11-01', vencimento: '2026-11-20', ...o })); if (fim) await como(u, 'encerrar', { id, motivoId: motivo, realizadaEm: fim }); return id; };
+  const ext = async (u, o, fim) => { const { id } = await como(u, 'criarDemanda', dem({ natureza: 'EXTERNA', tipoId: tipo('Ligação nova').id, pedidoEm: '2026-11-01', vencimento: '2026-11-20', ...o })); if (fim) await como(u, 'encerrar', { id, atendida: 'SIM', realizadaEm: fim }); return id; };
   await ext(eng, {}, '2026-11-15'); await ext(eng, {}, '2026-11-30'); await ext(eng, { vencimento: '' }, '2026-12-05'); // no prazo, com atraso, sem prazo em outro mês
   await ext(eng, {}); await ext(eng, { vencimento: '2026-12-30' }); const canc = await ext(tis, {}); await como(adm, 'cancelar', { id: canc, motivo: 'x' });
   await como(adm, 'criarDemanda', dem()); // interna sem responsável não conta para quem enviou
@@ -363,7 +384,7 @@ test('permissão de desempenho: administradores e gestores, inclusive em bases d
   const { db } = await cena(), quem = b => Object.keys(b.permissoes).filter(k => b.permissoes[k].desempenho);
   assert.deepEqual(quem(db), ['administrador', 'gestor']);
   const a = JSON.parse(JSON.stringify(db)); a.versaoBase = 8; Object.values(a.permissoes).forEach(p => delete p.desempenho);
-  assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 10);
+  assert.deepEqual(quem(S.validarBase(a)), ['administrador', 'gestor']); assert.equal(S.migrar(a), true); assert.equal(a.versaoBase, 11);
 });
 test('município e pasta não mudam depois de criada; demanda antiga vazia pode ser completada', async () => {
   const { db, como, adm, dem, pega } = await cena(), { id } = await como(adm, 'criarDemanda', dem()), d = pega(id);
