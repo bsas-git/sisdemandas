@@ -35,6 +35,9 @@
   App.pode = k => Boolean(App.R.permissoes && App.R.permissoes[App.R.eu.perfil][k]);
   App.podeAtuar = d => App.pode('ver_todas') || d.setorId === App.R.eu.setorId || d.responsavelId === App.R.eu.id;
   App.sit = d => PRZ.situacao(d, App.R.hoje, App.cal);
+  // Encerrada com resposta "Não" em "Demanda atendida?"
+  App.naoAtendida = d => Boolean(d.motivoId) && !(por('motivos', d.motivoId) || {}).atendida;
+  App.rotRealizacao = d => (App.naoAtendida(d) ? 'Não atendida em' : 'Data da realização');
   App.aberta = d => !SRV.ENCERRADA.includes(d.status);
   App.aReceber = () => App.R.demandas.filter(d => d.status === 'ABERTA' && d.setorId === App.R.eu.setorId);
 
@@ -209,7 +212,7 @@
         <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden">${m.logo ? h`<img src="${m.logo}" alt="" class="w-full h-full object-contain bg-white" />` : h`<i class="fa-solid fa-bolt text-amber-300"></i>`}</div>
         <div class="min-w-0"><div class="text-sm font-extrabold text-slate-900 truncate">${m.sistema}</div><div class="text-[10px] text-slate-500 truncate">${m.empresa}</div></div></div>
       <nav class="space-y-1" aria-label="Menu principal">${MENU.filter(x => (!x[2] || App.pode(x[2])) && (x[0] !== 'recebimento' || App.internas())).map(([id, ic]) => { const a = id === atual && !(id === 'nova' && App.V.id); return h`<button type="button" data-a="ir" data-tela="${id}" ${a ? h`aria-current="page"` : ''} class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${a ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'}"><span class="flex items-center gap-2.5 truncate"><i class="fa-solid ${ic} w-4 text-center shrink-0 ${a ? 'text-amber-300' : 'text-slate-400'}"></i><span class="truncate">${TITULOS[id][0]}</span></span>${id === 'recebimento' && rec ? h`<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${a ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'}">${rec}</span>` : ''}</button>`; })}</nav></div>
-      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v2.3</span></div>`);
+      <div class="p-4 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between"><span>${m.sistema}</span><span class="font-mono font-semibold">v2.4</span></div>`);
   }
   // Formulários em preenchimento não são repintados pela atualização automática
   const EDITANDO = ['nova', 'config'];

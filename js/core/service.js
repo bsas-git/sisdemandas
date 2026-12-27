@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (SEC, PRZ, MUNICIPIOS) {
   'use strict';
 
-  const VERSAO_BASE = 10;
+  const VERSAO_BASE = 11;
   const PERFIS = { administrador: 'Administrador', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
   const PERMISSOES = {
     ver_todas: 'Ver demandas de todos os setores',
@@ -131,7 +131,14 @@
 
   // Catálogo do que pode ser informado em cada demanda; o valor é digitado na própria demanda
   const referenciasIniciais = () => [['cc01', 0, 'Unidade consumidora'], ['cc02', 0, 'Demanda contratada (kW)'], ['cc02', 1, 'Demanda solicitada (kW)'], ['cc01', 1, 'Processo administrativo'], ['cc01', 2, 'Ofício'], ['cc01', 3, 'Contrato']].map(([g, i, descricao]) => ({ id: idFixo(g, i), descricao, ativo: true }));
-  const motivosIniciais = () => ['Atendido', 'Negado (Débito)', 'Deficiência Técnica'].map((descricao, i) => ({ id: idFixo('dd01', i), descricao, ativo: true }));
+  const motivosIniciais = () => ['Atendido', 'Negado (Débito)', 'Deficiência Técnica'].map((descricao, i) => ({ id: idFixo('dd01', i), descricao, ativo: true, atendida: i === 0 }));
+  /** Deixa um único motivo fixo para a resposta "Sim" de "Demanda atendida?"; os demais são as opções do "Não". */
+  function fixarAtendido(db) {
+    let fixo = db.motivos.find(m => m.atendida === true) || db.motivos.find(m => semAcento(m.descricao) === 'atendido') || db.motivos.find(m => semAcento(m.descricao).startsWith('atendid'));
+    if (!fixo) { fixo = { id: uid(), descricao: 'Atendido' }; db.motivos.unshift(fixo); }
+    db.motivos.forEach(m => { m.atendida = m === fixo; });
+    fixo.ativo = true;
+  }
   // Limite e formatos iniciais dos anexos; mudam em Configurações → Anexos
   const TETO_ANEXO_MB = 100;
   const anexosPadrao = () => ({ maxMb: 20, tipos: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'xlsx', 'odt', 'ods', 'kmz', 'zip', 'doc', 'xls', 'msg', 'eml', 'txt', 'csv'] });
@@ -141,7 +148,7 @@
 
   /** Atualiza uma base antiga no lugar. Devolve true se mudou algo. */
   function migrar(db) {
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(db.versaoBase)) return false;
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(db.versaoBase)) return false;
     if (db.versaoBase === 1) migrarV1(db);
     if (db.versaoBase === 2) migrarV2(db);
     if (db.versaoBase === 3) migrarV3(db);
@@ -150,9 +157,15 @@
     if (db.versaoBase === 6) migrarV6(db);
     if (db.versaoBase === 7) migrarV7(db);
     if (db.versaoBase === 8) migrarV8(db);
-    migrarV9(db);
+    if (db.versaoBase === 9) migrarV9(db);
+    migrarV10(db);
     db.rev++;
     return true;
+  }
+  // 2.3 → 2.4: encerrar pergunta se a demanda foi atendida
+  function migrarV10(db) {
+    fixarAtendido(db);
+    db.versaoBase = 11;
   }
   // 2.2 → 2.3: município ganha CNPJ; demandas de exemplo em município inativo passam para um ativo
   function migrarV9(db) {
@@ -672,10 +685,14 @@
     exigirAtuar(c, d, 'demanda_concluir');
     exigirAberta(d);
     if (d.status === 'ABERTA') falha('Confirme o recebimento antes de encerrar.');
-    const quando = data(p.realizadaEm, 'Data da realização', true);
-    validarRealizacao(c, quando, d.pedidoEm);
-    if (!p.motivoId) falha('Escolha o motivo do encerramento.');
-    const motivo = achar(c.db.motivos, p.motivoId, 'Motivo do encerramento');
+    if (!['SIM', 'NAO'].includes(p.atendida)) falha('Responda se a demanda foi atendida.');
+    const sim = p.atendida === 'SIM';
+    // Não atendida: sem data a informar, o prazo é contado até o dia do encerramento
+    const quando = sim ? data(p.realizadaEm, 'Data da realização', true) : c.hoje;
+    if (sim) validarRealizacao(c, quando, d.pedidoEm);
+    if (!sim && !p.motivoId) falha('Escolha o motivo do encerramento.');
+    const motivo = sim ? c.db.motivos.find(m => m.atendida) : achar(c.db.motivos, p.motivoId, 'Motivo do encerramento');
+    if (!sim && motivo.atendida) falha(`O motivo "${motivo.descricao}" vale só para demanda atendida.`);
     if (!motivo.ativo) falha(`O motivo "${motivo.descricao}" está inativo.`);
     const res = texto(p.resultado, 'Resultado', 4000);
     const pend = c.db.vinculos.filter(v => v.tipo === 'DEPENDE' && v.de === d.id).map(v => c.db.demandas.find(x => x.id === v.para)).filter(x => x && !ENCERRADA.includes(x.status));
@@ -683,7 +700,7 @@
     const anexos = tomarAnexos(c, p.anexos);
     d.status = 'CONCLUIDA'; d.realizadaEm = quando; d.encerradaEm = c.agora; d.motivoId = motivo.id; d.resultado = res; d.proximaCobranca = '';
     const s = PRZ.situacao(d, c.hoje, c.cal);
-    historico(c, d, 'SISTEMA', `Demanda encerrada. Motivo: ${motivo.descricao}. Data da realização: ${br(quando)}${s.atraso ? `, com ${s.atraso} dia(s) de atraso` : d.vencimento ? ', dentro do prazo' : ''}.${res ? ` Resultado: ${res}` : ''}${pend.length ? ` (encerrada com ${pend.map(x => x.codigo).join(', ')} em aberto)` : ''}`, { anexos });
+    historico(c, d, 'SISTEMA', `Demanda encerrada como ${sim ? `atendida. Data da realização: ${br(quando)}` : `não atendida. Motivo: ${motivo.descricao}. Data: ${br(quando)}`}${s.atraso ? `, com ${s.atraso} dia(s) de atraso` : d.vencimento ? ', dentro do prazo' : ''}.${res ? ` Resultado: ${res}` : ''}${pend.length ? ` (encerrada com ${pend.map(x => x.codigo).join(', ')} em aberto)` : ''}`, { anexos });
     notificar(c, [d.criadorId, d.responsavelId], 'CONCLUIDA', d, `Demanda encerrada: ${rotulo(c.db, d)}`);
     auditar(c, 'Demanda encerrada', d.codigo, motivo.descricao);
     return {};
@@ -695,9 +712,9 @@
     if (d.status === 'CANCELADA') exigir(c, 'demanda_cancelar');
     const motivo = texto(p.motivo, 'Motivo', 1000, true);
     await conferirSenha(c, p.senha, 'A senha não confere. A demanda continua encerrada.');
-    const antes = d.realizadaEm;
+    const antes = d.realizadaEm, atendida = !d.motivoId || c.db.motivos.some(m => m.id === d.motivoId && m.atendida);
     d.status = d.recebidaEm ? 'ANDAMENTO' : 'ABERTA'; d.realizadaEm = ''; d.encerradaEm = ''; d.motivoId = ''; d.resultado = ''; d.avisoAtraso = '';
-    historico(c, d, 'SISTEMA', `Demanda reaberta com confirmação de senha. Motivo: ${motivo}${antes ? ` (a data da realização, ${br(antes)}, foi limpa)` : ''}`);
+    historico(c, d, 'SISTEMA', `Demanda reaberta com confirmação de senha. Motivo: ${motivo}${antes && atendida ? ` (a data da realização, ${br(antes)}, foi limpa)` : ''}`);
     notificar(c, [d.criadorId, d.responsavelId], 'REABERTA', d, `Demanda reaberta: ${rotulo(c.db, d)}`);
     auditar(c, 'Demanda reaberta', d.codigo, motivo);
     return {};
@@ -921,12 +938,19 @@
     return { novos, atualizados };
   };
   A.salvarPasta = async (c, p) => salvarNomeSigla(c, p, 'pastas', 'uma pasta');
+  // O motivo de demanda atendida é fixo; dos demais, usados quando não foi atendida, um precisa ficar ativo
+  const FIXO = 'Este motivo é usado pelo sistema nas demandas atendidas e não pode ser alterado nem excluído.', UM_MOTIVO = 'Deixe ao menos um motivo ativo para encerrar demandas não atendidas.';
+  const outroMotivo = (db, id) => db.motivos.some(x => x.id !== id && x.ativo && !x.atendida);
   // Cadastros que têm só descrição e ativo
   function salvarDescricao(c, p, lista, nome, repetido, acao) {
     exigir(c, 'cadastros');
     const reg = { descricao: texto(p.descricao, 'Descrição', 80, true), ativo: p.ativo === true || p.ativo === 'true' };
     if (c.db[lista].some(x => x.id !== p.id && semAcento(x.descricao) === semAcento(reg.descricao))) falha(repetido);
-    if (lista === 'motivos' && !reg.ativo && !c.db.motivos.some(x => x.id !== p.id && x.ativo)) falha('Deixe ao menos um motivo ativo para poder encerrar demandas.');
+    if (lista === 'motivos') {
+      if (c.db.motivos.some(x => x.id === p.id && x.atendida)) falha(FIXO);
+      if (!reg.ativo && !outroMotivo(c.db, p.id)) falha(UM_MOTIVO);
+      if (!p.id) reg.atendida = false;
+    }
     if (p.id) Object.assign(achar(c.db[lista], p.id, nome), reg); else c.db[lista].push({ id: uid(), ...reg });
     auditar(c, acao, reg.descricao);
     return {};
@@ -947,8 +971,9 @@
     if (!Object.prototype.hasOwnProperty.call(EXCLUIVEIS, p.lista)) falha('Cadastro inválido.');
     const [nome, emUso] = EXCLUIVEIS[p.lista];
     const r = achar(c.db[p.lista], p.id, nome);
+    if (p.lista === 'motivos' && r.atendida) falha(FIXO);
     if (emUso(c.db, r.id)) falha(`${nome} em uso. Inative em vez de excluir.`);
-    if (p.lista === 'motivos' && !c.db.motivos.some(x => x.id !== r.id && x.ativo)) falha('Deixe ao menos um motivo ativo para poder encerrar demandas.');
+    if (p.lista === 'motivos' && !outroMotivo(c.db, r.id)) falha(UM_MOTIVO);
     c.db[p.lista] = c.db[p.lista].filter(x => x.id !== r.id);
     auditar(c, `${nome} excluído`, r.nome || r.descricao);
     return {};
@@ -1037,7 +1062,7 @@
   };
 
   function validarBase(b) {
-    if (b && [1, 2, 3, 4, 5, 6, 7, 8, 9].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
+    if (b && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(b.versaoBase) && b.permissoes && (b.versaoBase !== 4 || Array.isArray(b.tiposReferencia)) && (b.versaoBase === 1 || (Array.isArray(b.municipios) && b.municipios.every(Boolean))) && (b.versaoBase >= 5 || Array.isArray(b.ucs)) && Array.isArray(b.demandas) && b.demandas.every(d => d && (b.versaoBase >= 5 || Array.isArray(d.ucIds))) && (b.versaoBase >= 5 || b.ucs.every(Boolean)) && ['vinculos', 'notificacoes'].every(l => Array.isArray(b[l])) && b.config) { b = JSON.parse(JSON.stringify(b)); migrar(b); }
     const listas = ['municipios', 'pastas', 'referencias', 'motivos', 'setores', 'tipos', 'feriados', 'usuarios', 'demandas', 'vinculos', 'notificacoes', 'anexosPendentes', 'auditoria'];
     if (!b || typeof b !== 'object' || b.versaoBase !== VERSAO_BASE || listas.some(l => !Array.isArray(b[l])) || !b.config || !b.config.marca || !b.permissoes) falha('Este arquivo não é um backup válido do SisDemandas.');
     const n = JSON.parse(JSON.stringify(b));
@@ -1048,6 +1073,7 @@
     Object.keys(PERFIS).forEach(k => { n.permissoes[k] = Object.fromEntries(Object.keys(PERMISSOES).map(q => [q, Boolean(n.permissoes[k] && n.permissoes[k][q])])); });
     n.usuarios.forEach(u => { if (!PERFIS[u.perfil] || !SEC.isValidStoredHash(u.senhaHash)) falha('O backup tem usuários corrompidos.'); });
     if (!adminsAtivos(n)) falha('O backup não tem administrador ativo.');
+    fixarAtendido(n);
     const nm = n.config.nomenclatura;
     if (!nm || !REINICIOS[nm.reinicio] || !Number.isInteger(nm.digitos) || nm.digitos < 1 || nm.digitos > 8 || typeof nm.modelo !== 'string' || validarModelo(nm.modelo, nm.reinicio)) n.config.nomenclatura = { ...NOMENCLATURA_PADRAO };
     n.config.modulos = { demandasInternas: Boolean(n.config.modulos) && n.config.modulos.demandasInternas === true };

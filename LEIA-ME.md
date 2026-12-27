@@ -1,4 +1,4 @@
-# SisDemandas 2.3
+# SisDemandas 2.4
 
 Acompanhamento de demandas junto à concessionária de energia, com o visual do SisDiárias.
 
@@ -26,7 +26,7 @@ O servidor normal não oferece essa opção. Ao remover os dados de demonstraç�
 
 ## Atualizar de versões anteriores
 
-Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 2.3 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
+Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos pelos da 2.4 e inicie de novo. A base é convertida sozinha, e a antiga fica em `dados/backups` com o nome `base-antes-da-migracao-v…json`. Backups das versões anteriores também podem ser restaurados.
 
 - Vindo da 1.9 ou anterior: os 19 municípios marcados com NÃO na planilha ficam inativos, menos os que já têm parceiro preenchido. As demandas internas de exemplo são excluídas. O módulo de demandas internas é desativado, a menos que exista alguma interna real. Demandas já encerradas ficam sem motivo.
 - As UCs e demais referências vinculadas a demandas viram linhas de "Referências", com número e identificação no valor; a demanda contratada e a solicitada viram linhas próprias. Ficam só na base antiga: referências sem nenhuma demanda e os campos endereço, classe, subgrupo, modalidade, tensão, medidor, situação, data da solicitação, observação e histórico de alterações.
@@ -43,15 +43,15 @@ Pare o servidor, faça uma cópia da pasta `dados`, substitua os demais arquivos
 - **Demandas internas:** módulo que vem desativado; ative em Configurações → Módulos. Com ele desativado, não há novas internas nem associações na tela, e o Recebimento no Setor sai do menu e do painel. As internas existentes continuam e ainda podem ser recebidas pela lista de demandas.
 - **Datas:** pedido (obrigatória), prazo informado (opcional) e realização. Sem prazo, a demanda não entra em atraso. Mudar um prazo já informado exige permissão e justificativa.
 - **Prazo padrão do tipo:** só sugere uma data no cadastro. Dias úteis pulam sábado, domingo e feriados ativos em Cadastros Base → Feriados. Vêm ativos os nacionais e os estaduais de Alagoas; Carnaval e Corpus Christi vêm desligados, e os municipais precisam ser incluídos.
-- **Encerrar e reabrir:** encerrar pede o motivo e a data da realização, e bloqueia a demanda. Os motivos (Atendido, Negado (Débito), Deficiência Técnica) são editáveis em Cadastros Base → Motivos de encerramento. Reabrir pede o motivo e a senha de quem está usando o sistema, e limpa o motivo do encerramento e a data da realização.
+- **Encerrar e reabrir:** encerrar pergunta "Demanda atendida?". Com "Sim", pede a data da realização. Com "Não", pede o motivo (Negado (Débito), Deficiência Técnica e outros, editáveis em Cadastros Base → Motivos de encerramento), e o atraso é contado até o dia do encerramento. Resultado e comprovantes são opcionais nos dois casos. "Atendido" é um motivo fixo, gravado na resposta "Sim". Encerrar bloqueia a demanda. Reabrir pede o motivo e a senha de quem está usando o sistema, e limpa o motivo do encerramento e a data da realização.
 - **Anexos:** tamanho máximo (de 1 a 100 MB, inicialmente 20) e tipos aceitos em Configurações → Anexos. O conteúdo do arquivo também é conferido. A mudança não afeta anexos já gravados.
 - **Prazos padrão dos tipos** são valores iniciais de exemplo, não prazos regulatórios. Confira com a ANEEL e com seus contratos.
 - **Externa** depende da concessionária, tem protocolo e fica no setor de quem cadastra. **Interna** tem setor de destino, responsável no cadastro, associação e encaminhamento.
 - **Recebimento:** a demanda interna chega ao setor como "Aguardando recebimento". Todos os usuários ativos do setor são avisados. Quem confirma fica registrado, e o remetente recebe o retorno. Encaminhar a outro setor reinicia o recebimento.
-- **Relatórios:** atrasos, serviços realizados e desempenho por usuário, com filtro por mês ou período, impressão e CSV. O período vale para o prazo informado nos atrasos e para a data da realização nos outros dois. Serviço realizado é toda demanda com data da realização, qualquer que seja o motivo do encerramento, menos as canceladas.
+- **Relatórios:** atrasos, serviços realizados e desempenho por usuário, com filtro por mês ou período, impressão e CSV. O período vale para o prazo informado nos atrasos e para a data da realização nos outros dois. Serviço realizado é toda demanda com data da realização ou encerrada, atendida ou não, menos as canceladas; o filtro de motivo separa os casos.
 - **Desempenho por usuário:** só para administradores e gestores; mude em Configurações → Permissões por perfil. A demanda conta para o responsável. Sem responsável, a externa conta para quem cadastrou, e a interna aparece como "Sem responsável". Pendentes são sempre os de hoje, sem relação com o período.
 - **Associações:** relacionada, depende de, originou e duplicada, com ao menos uma demanda interna. Encerrar com dependência em aberto pede confirmação.
-- **Atraso:** contado do prazo informado até a realização, ou até hoje se ainda não houver.
+- **Atraso:** contado do prazo informado até a realização (ou até o encerramento, se não atendida), ou até hoje se ainda não houver.
 
 ## Segurança
 
